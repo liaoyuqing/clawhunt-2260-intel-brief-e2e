@@ -1,4 +1,4 @@
-"""Export storage: filesystem backend, S3-compatible backend (MinIO)."""
+"""Export storage: filesystem backend, S3-compatible object store."""
 
 from __future__ import annotations
 
@@ -26,10 +26,11 @@ class LocalStorage:
 
 
 class S3Storage:
-    """MinIO speaks S3; credentials arrive through the environment only."""
+    """An S3-compatible store; credentials arrive through the environment only."""
 
     def __init__(self, endpoint: str, bucket: str, access_key: str, secret_key: str) -> None:
         import boto3
+        from botocore.config import Config
 
         self.bucket = bucket
         self.client = boto3.client(
@@ -38,6 +39,9 @@ class S3Storage:
             aws_access_key_id=access_key,
             aws_secret_access_key=secret_key,
             region_name="us-east-1",
+            # A private endpoint addresses buckets by path, not by a hostname
+            # prefix, so the bucket name never has to resolve in DNS.
+            config=Config(s3={"addressing_style": "path"}, retries={"max_attempts": 3}),
         )
         try:
             self.client.head_bucket(Bucket=bucket)

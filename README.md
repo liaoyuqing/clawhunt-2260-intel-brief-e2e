@@ -9,8 +9,8 @@
 | 层 | 本仓库提供 | 说明 |
 | --- | --- | --- |
 | 被测应用 | `app/` 下的 FastAPI 服务 | 覆盖链路所需的最小业务实现，非完整产品 |
-| 数据层 | PostgreSQL 16（pgvector 镜像）、Redis 7、MinIO | 由 `docker-compose.yml` 编排 |
-| 外部系统 | 四个桩服务：虚构来源站点、模型网关、CRM（10 家虚构会员企业）、站内通知 | 未来对接真实系统时替换对应 `*_BASE_URL` |
+| 数据层 | PostgreSQL 16（pgvector 镜像）、Redis 7、S3 兼容对象存储 | 由 `docker-compose.yml` 编排 |
+| 外部系统 | 五个桩服务：虚构来源站点、模型网关、CRM（10 家虚构会员企业）、站内通知、S3 兼容对象存储 | 未来对接真实系统时替换对应 `*_BASE_URL` 与 `S3_*` |
 | 测试 | `tests/` 31 个用例，含 3 个浏览器页面用例 | 页面用例由 Playwright 驱动 Chromium |
 | CI | `.github/workflows/e2e.yml` | 起栈、跑迁移、跑套件、校验耗时预算、留档 |
 
@@ -41,7 +41,7 @@ evidence/             运行报告、JUnit、页面截图
 
 - Python 3.11 及以上
 - 容器运行时：Docker 或 Podman，含 compose 子命令（下文命令以 docker 为例）
-- 本机不需要另装 PostgreSQL / Redis / MinIO，全部由编排提供
+- 本机不需要另装 PostgreSQL / Redis / 对象存储，全部由编排提供
 
 先把编排用的变量文件准备好，缺 `POSTGRES_PASSWORD` 时 compose 会直接报错而不是
 用某个默认口令起库：
@@ -61,17 +61,20 @@ python -m playwright install chromium
 
 ```bash
 # 1) 构建被测应用与测试镜像
-docker compose build app e2e-tests site-stub
+docker compose build
 
-# 2) 起依赖（数据库、缓存、对象存储、四个桩）
-docker compose up -d db redis minio minio-init site-stub model-gateway-stub crm-stub notifier-stub
+# 2) 起依赖（数据库、缓存、对象存储、四个桩、被测应用）
+docker compose up -d db redis s3-store-stub site-stub model-gateway-stub crm-stub notifier-stub app
 
-# 3) 建表：迁移脚本与 ORM 元数据描述同一套 schema
-docker compose run --rm -e DATABASE_URL="$E2E_DATABASE_URL" --entrypoint python e2e-tests -m alembic upgrade head
+# 3) 建一个专用库交给迁移，库里已有的版本表不会互相干扰
+docker compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  -c "drop database if exists $POSTGRES_STAGE_DB" \
+  -c "create database $POSTGRES_STAGE_DB"
 
-# 4) 跑套件，报告与截图落在 evidence/
-mkdir -p evidence/screenshots
-docker compose run --rm e2e-tests
+# 4) 建表并跑套件：迁移、套件、耗时卡口三步各自留档
+docker compose run --rm e2e-tests python scripts/e2e_stages.py schema
+docker compose run --rm e2e-tests python scripts/e2e_stages.py suite
+docker compose run --rm e2e-tests python scripts/e2e_stages.py budget --limit 900
 
 # 5) 收工
 docker compose down -v
@@ -85,7 +88,8 @@ docker compose run --rm e2e-tests python -m pytest tests/test_anomaly_chains.py 
 
 ## 5. 无编排器时的本地跑法
 
-没有容器运行时也可以在本机跑：套件会自己起四个桩并映射到逻辑主机名，
+没有容器运行时也可以在本机跑：套件会自己起四个桩（来源站点、模型网关、CRM、通知）
+并映射到逻辑主机名，
 只需给出一个可写的 PostgreSQL 16 连接串。桩的套接字改写由 `STUB_HOST_ALIASES`
 完成，出站校验看到的仍是逻辑主机名，不因本地端口而放宽。
 
@@ -104,6 +108,11 @@ python -m pytest tests -q --html=evidence/report.html --self-contained-html
 | 模型网关 | 8082 | `/v1/summarise` | 确定性摘要与标签，`/v1/calls` 可查调用记录 |
 | CRM | 8083 | `/api/v1/members`、`/api/v1/account-managers` | 10 家虚构会员企业与两名会员经理 |
 | 站内通知 | 8084 | `POST /api/v1/notifications` | 按 `idempotency_key` 去重，可回查投递结果 |
+| S3 兼容对象存储 | 9000 | `PUT/HEAD/GET /{bucket}/{key}` | 导出文件真正落盘；应用侧走 boto3 路径式寻址，与生产同一段代码 |
+
+对象存储是自实现的小服务，不做签名校验、只保留对象字节；它存在的理由是让导出链路
+经过真实的网络客户端，而不是在进程内被替换成字典。生产里换成任意 S3 兼容服务即可，
+应用只认 `STORAGE_BACKEND` 与 `S3_*`。
 
 所有数据均为虚构，不含真实个人信息或企业信息。
 
@@ -115,13 +124,14 @@ python -m pytest tests -q --html=evidence/report.html --self-contained-html
 | 摘要与标签 | 模型网关桩，确定性输出 | 内部模型网关，仅换 `MODEL_GATEWAY_BASE_URL` |
 | 会员企业与经理 | CRM 桩，10 家虚构企业 | 会员 CRM，仅换 `CRM_BASE_URL` |
 | 站内通知 | 通知桩，幂等键去重 | 站内信 / 消息中心，仅换 `NOTIFIER_BASE_URL` |
-| 文件导出 | 本地目录或 MinIO | 对象存储，换 `STORAGE_BACKEND` 与 `S3_*` |
+| 文件导出 | 本地目录或栈内 S3 兼容服务 | 生产对象存储，换 `STORAGE_BACKEND` 与 `S3_*` |
 | 定时调度 | 可注入时钟 + 作业端点 | 调度器，作业端点保持不变 |
 
 ## 8. 测试覆盖与实测
 
-31 个用例全通过。交付时在本机（Windows、Python 3.11.9、真实的 PostgreSQL 16，
-四个桩以进程内方式起在同一台机器）实测三个阶段：
+31 个用例通过、2 个对象存储用例在本机跳过（本机没有容器运行时，没有可连的对象
+存储端点，用例按 skipif 跳过而不是假装通过）。交付时在本机（Windows、Python 3.11.9、
+真实的 PostgreSQL 16，四个桩以进程内方式起在同一台机器）实测三个阶段：
 
 | 阶段 | 命令 | 实测 | 退出码 |
 | --- | --- | --- | --- |
@@ -139,7 +149,7 @@ CI 侧的镜像构建与起栈时间也未实测，故不在此处虚构数字�
 ## 9. 配置项
 
 全部来自环境变量：`DATABASE_URL`、`REDIS_URL`、`STORAGE_BACKEND`、`STORAGE_DIR`、
-`S3_ENDPOINT_URL`、`S3_BUCKET`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、
+`S3_ENDPOINT`、`S3_BUCKET`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、
 `SOURCE_SITE_BASE_URL`、`MODEL_GATEWAY_BASE_URL`、`CRM_BASE_URL`、`NOTIFIER_BASE_URL`、
 `SSRF_ALLOW_HOSTS`、`SSRF_DENY_HOSTS`、`LOG_DIR`、`UI_STAFF_ID`、`UI_SUPERVISOR_ID`。
 仓库内不含任何密钥；部署时由运行环境注入。

@@ -16,8 +16,8 @@ jobs:
       POSTGRES_PASSWORD: changeme
       POSTGRES_DB: intel_brief
       POSTGRES_STAGE_DB: intel_brief_stage
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: changeme
+      S3_ACCESS_KEY: testaccess
+      S3_SECRET_KEY: testsecret
       S3_BUCKET: intel-brief
       E2E_SUITE_BUDGET_SECONDS: "900"
 
@@ -32,11 +32,8 @@ jobs:
 
       - name: start the dependencies
         run: |
-          docker compose up -d db redis minio minio-init site-stub model-gateway-stub crm-stub notifier-stub app
+          docker compose up -d db redis s3-store-stub site-stub model-gateway-stub crm-stub notifier-stub app
           docker compose ps
-
-      - name: wait for the one-shot bucket step
-        run: docker compose wait minio-init
 
       - name: create the dedicated schema database
         run: |
@@ -57,6 +54,7 @@ jobs:
         if: always()
         run: |
           END=$(date +%s)
+          mkdir -p evidence
           echo "stack elapsed seconds: $((END - STACK_START))" | tee evidence/stack-duration.txt
           cat evidence/stages.jsonl || true
 

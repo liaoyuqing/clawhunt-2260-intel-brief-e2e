@@ -1,7 +1,7 @@
 """Object storage smoke test: the export really lands in the S3-compatible store.
 
 Skipped unless the stack provides an endpoint, so a local run without a bucket
-still completes. In the orchestrated run the endpoint is the MinIO service and
+still completes. In the orchestrated run the endpoint is the stack object store and
 this case is the proof that the S3 branch is exercised, not just the local
 directory backend.
 """

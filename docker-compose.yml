@@ -30,33 +30,21 @@ services:
       timeout: 3s
       retries: 40
 
-  # The object store image moved off the default registry; the console port is
-  # disabled because nothing in this stack drives it.
-  minio:
-    image: quay.io/minio/minio:latest
-    command: ["server", "/data"]
+  # Object store for the export path. Official object store images are not
+  # reachable from every build network, so the stack runs a small S3-compatible
+  # service of its own; the application still talks to it through the real S3
+  # client, path style, so the code path under test is the production one.
+  s3-store-stub:
+    build: .
+    command: ["python", "scripts/serve_stub.py", "s3_store", "9000"]
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
-    # No healthcheck here on purpose: readiness is proven by the one-shot
-    # bucket step below, which retries until the store answers. That keeps the
-    # stack independent of which readiness tool the image happens to ship.
-
-  # Bucket creation runs here, with the application's own S3 client, so the
-  # stack does not depend on a second image registry being reachable.
-  minio-init:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    command: ["python", "scripts/init_bucket.py"]
-    depends_on:
-      minio:
-        condition: service_started
-    environment:
-      S3_ENDPOINT_URL: http://minio:9000
-      S3_BUCKET: ${S3_BUCKET:-intel-brief}
-      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
-      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      S3_STUB_ROOT: /srv/s3
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://s3-store-stub:9000/healthz', timeout=3).status == 200 else 1)"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 5s
 
   site-stub:
     build: .
@@ -105,8 +93,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      minio-init:
-        condition: service_completed_successfully
+      s3-store-stub:
+        condition: service_healthy
       site-stub:
         condition: service_healthy
       model-gateway-stub:
@@ -120,10 +108,10 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       REDIS_URL: redis://redis:6379/0
       STORAGE_BACKEND: s3
-      S3_ENDPOINT: http://minio:9000
+      S3_ENDPOINT: http://s3-store-stub:9000
       S3_BUCKET: ${S3_BUCKET:-intel-brief}
-      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
-      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-testaccess}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-testsecret}
       SOURCE_SITE_BASE_URL: http://site-stub:8081
       MODEL_GATEWAY_BASE_URL: http://model-gateway-stub:8082
       CRM_BASE_URL: http://crm-stub:8083
@@ -152,6 +140,8 @@ services:
         condition: service_healthy
       app:
         condition: service_started
+      s3-store-stub:
+        condition: service_healthy
     environment:
       E2E_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       E2E_SCHEMA_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_STAGE_DB:-intel_brief_stage}
@@ -159,10 +149,11 @@ services:
       E2E_SUITE_BUDGET_SECONDS: ${E2E_SUITE_BUDGET_SECONDS:-900}
       E2E_SCREENSHOT_DIR: /srv/evidence/screenshots
       APP_UNDER_TEST_URL: http://app:8000
-      E2E_S3_ENDPOINT: http://minio:9000
+      E2E_STORAGE_BACKEND: s3
+      E2E_S3_ENDPOINT: http://s3-store-stub:9000
       E2E_S3_BUCKET: ${S3_BUCKET:-intel-brief}
-      E2E_S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
-      E2E_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      E2E_S3_ACCESS_KEY: ${S3_ACCESS_KEY:-testaccess}
+      E2E_S3_SECRET_KEY: ${S3_SECRET_KEY:-testsecret}
     volumes:
       - ./evidence:/srv/evidence
     command:

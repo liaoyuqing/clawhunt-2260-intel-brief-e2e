@@ -20,6 +20,7 @@ MODULES = {
     "model_gateway": "stubs.model_gateway:build",
     "crm": "stubs.crm:build",
     "notifier": "stubs.notifier:build",
+    "s3_store": "stubs.s3_store:create_app",
 }
 
 
