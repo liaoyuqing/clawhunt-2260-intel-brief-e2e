@@ -91,8 +91,9 @@ no stack duration record found                          MISSING_EXIT=2
 出站地址替换为统一标记，避免把地址字面量带进公开仓库。
 
 `docs/checks/` 内附六张页面截图：来源创建结果页、来源列表、核对队列、核对提交结果页、
-简报待审批列表、简报审批结果页。HTML 报告为 `docs/checks/report.html`，JUnit 为
-`docs/checks/junit.xml`。
+简报待审批列表、简报审批结果页；另有 `report.html`、`junit.xml`、`stages.jsonl` 与
+`stack-duration.txt`。**这批副本取自第 35 次 CI 运行**（HEAD `09c1d7c`），即编排内实跑
+那一遍，不是本机那一遍；本机的 47/3 读数在第 3、5 节，两者不混用。
 
 ## 7. CI 侧执行
 
@@ -101,34 +102,34 @@ no stack duration record found                          MISSING_EXIT=2
 `budget --limit 900` 判套件（与第 3 节同源），`stack-budget --limit 900` 判整条编排的墙钟，
 任一道超出即失败，所以起栈慢不会藏进套件跑得快里。
 
-第 5 至 34 次运行均通过（第 28、29 次因浏览器把单段主机名的 http 导航升级成 TLS 而失败，
-修法见第 8 节）。第 34 次运行（`https://github.com/liaoyuqing/clawhunt-2260-intel-brief-e2e/actions/runs/47709764775`，HEAD `15834d1`，50 个用例）记录：
+第 5 至 35 次运行均通过（第 28、29 次因浏览器把单段主机名的 http 导航升级成 TLS 而失败，
+修法见第 8 节）。第 35 次运行（`https://github.com/liaoyuqing/clawhunt-2260-intel-brief-e2e/actions/runs/47710360927`，HEAD `09c1d7c`，50 个用例）记录：
 
 ```
 STEP 3  mint the run-scoped secrets               success    0s
-STEP 6  build the images                          success   95s
+STEP 6  build the images                          success  127s
 STEP 7  start the dependencies                    success   24s
 STEP 8  create the dedicated schema database      success    0s
-STEP 9  apply the migration                       success    2s
-STEP 10 run the end to end suite                  success    8s
-STEP 11 enforce the budget on the suite           success    1s
+STEP 9  apply the migration                       success    3s
+STEP 10 run the end to end suite                  success   10s
+STEP 11 enforce the budget on the suite           success    2s
 STEP 12 record the wall clock total               success    0s
 STEP 13 enforce the budget on the orchestration   success    2s
 STEP 14 upload the run report                     success    1s
-STEP 16 stop the stack                            success    1s
-50 passed in 4.67s
-suite elapsed seconds: 6.38 (budget 900) -> ok
-stack elapsed seconds: 130 (budget 900) -> ok
-{"stage": "schema", "elapsed_seconds": 0.58, "exit_code": 0}
-{"stage": "suite", "elapsed_seconds": 6.38, "exit_code": 0}
+STEP 16 stop the stack                            success    2s
+50 passed in 6.50s
+suite elapsed seconds: 8.33 (budget 900) -> ok
+stack elapsed seconds: 166 (budget 900) -> ok
+{"stage": "schema", "elapsed_seconds": 0.87, "exit_code": 0}
+{"stage": "suite", "elapsed_seconds": 8.33, "exit_code": 0}
 ```
 
-作业 140 秒、整次运行 144 秒，都远低于 15 分钟；套件卡口 6.38 秒、编排卡口 130 秒，两道都过。
-编排卡口的判据是墙钟 130 秒对 900 秒，镜像构建 95 秒也被它兜住，不是被剔除。
+作业 174 秒、整次运行 178 秒，都远低于 15 分钟；套件卡口 8.33 秒、编排卡口 166 秒，两道都过。
+编排卡口的判据是墙钟 166 秒对 900 秒，镜像构建 127 秒也被它兜住，不是被剔除。
 起栈一步带 `--wait`，日志里九个容器（含被测应用）逐个报到 Healthy，没有 traceback、
 没有容器重启——套件能过不是因为它在进程内自起应用而绕开了编排。
 
-CI 侧 JUnit 里 50 条用例合计 4.57 秒，三个页面用例分别 0.686 / 0.296 / 0.306 秒，
+CI 侧 JUnit 里 50 条用例合计 6.37 秒，三个页面用例分别 0.971 / 0.633 / 0.489 秒，
 与上表的套件阶段一致。
 
 页面用例在这一版里访问的是编排里的应用容器本身（地址是带点的别名 `app.intelbrief`），
