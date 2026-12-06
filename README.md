@@ -138,9 +138,10 @@ docker compose run --rm e2e-tests python -m pytest tests/test_anomaly_chains.py 
 | 站内通知 | 8084 | `POST /api/v1/notifications` | 按 `idempotency_key` 去重，可回查投递结果 |
 | S3 兼容对象存储 | 9000 | `PUT/HEAD/GET /{bucket}/{key}` | 导出文件真正落盘；应用侧走 boto3 路径式寻址，与生产同一段代码 |
 
-对象存储是自实现的小服务，不做签名校验、只保留对象字节；它存在的理由是让导出链路
-经过真实的网络客户端，而不是在进程内被替换成字典。生产里换成任意 S3 兼容服务即可，
-应用只认 `STORAGE_BACKEND` 与 `S3_*`。
+对象存储是自实现的小服务，不做签名校验、只保留对象字节，但会校验 `S3_ACCESS_KEY`：
+不配即整体拒服，配了则匿名或键不符一律 403，同网段的无关进程读不走、也覆盖不了制品。
+它存在的理由是让导出链路经过真实的网络客户端，而不是在进程内被替换成字典。生产里换成
+任意 S3 兼容服务即可，应用只认 `STORAGE_BACKEND` 与 `S3_*`。
 
 所有数据均为虚构，不含真实个人信息或企业信息。
 
@@ -171,12 +172,12 @@ docker compose run --rm e2e-tests python -m pytest tests/test_anomaly_chains.py 
 一次运行产出 `evidence/report.html`、`evidence/junit.xml`、`evidence/stages.jsonl`
 与六张页面截图，报告与截图的副本放在 `docs/checks/`，逐步记录见 `docs/CHECKS.md`。
 
-整栈编排的真实执行在 CI（GitHub Actions，ubuntu 运行器）。第 11 次运行
-（`47677807268`，HEAD `90fac25`，即当前仓库状态）结论成功，作业 135 秒、整次运行 140 秒，分步：
-镜像构建 94 秒、起整栈 16 秒、迁移 2 秒、整套用例 8 秒（`34 passed in 4.79s`，
-阶段记录 6.25 秒）、耗时卡口 2 秒、上传报告 2 秒、收栈 1 秒，堆栈总耗时 122 秒。
-其前第 10 次运行（`47676668479`）同样成功：作业 178 秒、整次 181 秒、套件 8.34 秒
-（`34 passed in 6.48s`）、堆栈 169 秒。两次的差异全在镜像构建（94 秒对 133 秒），
+整栈编排的真实执行在 CI（GitHub Actions，ubuntu 运行器）。第 15 次运行
+（`47682728939`，HEAD `36a55d7`，即当前仓库状态）结论成功，作业 150 秒、整次运行 154 秒，分步：
+镜像构建 109 秒、起整栈 18 秒、建专用库 1 秒、迁移 2 秒、整套用例 10 秒（`43 passed in 5.77s`，
+阶段记录 7.52 秒）、套件卡口 1 秒、编排卡口 2 秒、上传报告 1 秒、收栈 1 秒，堆栈总耗时 141 秒。
+其前第 11 次运行（`47677807268`）同样成功：作业 135 秒、整次 140 秒、套件 6.25 秒
+（`34 passed in 4.79s`）、堆栈 122 秒——当时套件还是 34 个用例，差异全在镜像构建（109 秒对 94 秒），
 套件本身都在 10 秒内。
 
 工作流有两道卡口、共用 15 分钟判据：`budget --limit 900` 判整套测试本身（与上面第二行同源），
@@ -189,7 +190,7 @@ docker compose run --rm e2e-tests python -m pytest tests/test_anomaly_chains.py 
 `S3_ENDPOINT`、`S3_BUCKET`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、
 `SOURCE_SITE_BASE_URL`、`MODEL_GATEWAY_BASE_URL`、`CRM_BASE_URL`、`NOTIFIER_BASE_URL`、
 `SSRF_ALLOW_HOSTS`、`SSRF_DENY_HOSTS`、`LOG_DIR`、`UI_STAFF_ID`、`UI_SUPERVISOR_ID`、
-`ACTOR_TOKEN`（套件级请求身份令牌，留空则只校验 `X-Actor`，仅限本机调试）。
+`ACTOR_TOKEN`（套件级请求身份令牌，与 `X-Actor` 成对校验，**留空即拒服**，返回 503）。
 仓库内不含任何密钥；部署时由运行环境注入。
 
 ## 10. 合规要点

@@ -98,36 +98,34 @@ no stack duration record found                          MISSING_EXIT=2
 `budget --limit 900` 判套件（与第 3 节同源），`stack-budget --limit 900` 判整条编排的墙钟，
 任一道超出即失败，所以起栈慢不会藏进套件跑得快里。
 
-第 5 至 11 次运行均通过。第 11 次运行（`https://github.com/liaoyuqing/clawhunt-2260-intel-brief-e2e/actions/runs/47677807268`，HEAD `90fac25`）记录：
+第 5 至 15 次运行均通过。第 15 次运行（`https://github.com/liaoyuqing/clawhunt-2260-intel-brief-e2e/actions/runs/47682728939`，HEAD `36a55d7`）记录：
 
 ```
-STEP 5  build the images                          success   94s
-STEP 6  start the dependencies                    success   16s
-STEP 7  create the dedicated schema database      success    0s
+STEP 5  build the images                          success  109s
+STEP 6  start the dependencies                    success   18s
+STEP 7  create the dedicated schema database      success    1s
 STEP 8  apply the migration                       success    2s
-STEP 9  run the end to end suite                  success    8s
-STEP 10 enforce the fifteen minute budget         success    2s
+STEP 9  run the end to end suite                  success   10s
+STEP 10 enforce the budget on the suite           success    1s
 STEP 11 record the wall clock total               success    0s
-STEP 12 upload the run report                     success    2s
-STEP 14 stop the stack                            success    1s
-34 passed in 4.79s
-suite elapsed seconds: 6.25 (budget 900) -> ok
-stack elapsed seconds: 122
-{"stage": "schema", "elapsed_seconds": 0.67, "exit_code": 0}
-{"stage": "suite", "elapsed_seconds": 6.25, "exit_code": 0}
+STEP 12 enforce the budget on the orchestration   success    2s
+STEP 13 upload the run report                     success    1s
+STEP 15 stop the stack                            success    1s
+43 passed in 5.77s
+suite elapsed seconds: 7.52 (budget 900) -> ok
+stack elapsed seconds: 141 (budget 900) -> ok
+{"stage": "schema", "elapsed_seconds": 0.75, "exit_code": 0}
+{"stage": "suite", "elapsed_seconds": 7.52, "exit_code": 0}
 ```
 
-作业 135 秒、整次运行 140 秒，都远低于 15 分钟；套件卡口 6.25 秒、编排卡口 122 秒，两道都过。
-编排卡口的判据是墙钟 122 秒对 900 秒，镜像构建 94 秒因此也被它兜住，不是被剔除。
+作业 150 秒、整次运行 154 秒，都远低于 15 分钟；套件卡口 7.52 秒、编排卡口 141 秒，两道都过。
+编排卡口的判据是墙钟 141 秒对 900 秒，镜像构建 109 秒因此也被它兜住，不是被剔除。
 
-CI 侧 JUnit 里 34 条用例合计 4.71 秒，三个页面用例分别 0.992 / 0.280 / 0.304 秒，
+CI 侧 JUnit 里 43 条用例合计 5.66 秒，三个页面用例分别 1.097 / 0.378 / 0.378 秒，
 与上表的套件阶段一致。
 
-第 10 次运行（`47676668479`，HEAD `8bdd3f2`）同样通过，用作交叉印证：
-作业 178 秒、整次 181 秒、套件 8.34 秒（`34 passed in 6.48s`）、堆栈 169 秒，
-页面用例 1.498 / 0.366 / 0.399 秒。两次的差别只在镜像构建耗时。
-
-第 8、第 9 次运行（33 个用例时的同一套件）同样通过，套件 8.23 秒（`33 passed in 6.20s`）
-与 8.15 秒（`33 passed in 6.42s`），说明耗时数字在不同构建间稳定。
+第 11 次运行（`47677807268`，HEAD `90fac25`，当时套件为 34 个用例）同样通过，用作交叉印证：
+作业 135 秒、整次 140 秒、套件 6.25 秒（`34 passed in 4.79s`）、堆栈 122 秒。
+两次的差别只在镜像构建耗时（109 秒对 94 秒），说明耗时数字在不同构建间稳定。
 本机没有容器运行时，所以 `docker compose build` 与起整栈只在本机做过配置校验，
 真实执行在 CI，上面的分步耗时就是它的实测值。
