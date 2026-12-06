@@ -105,6 +105,7 @@ services:
         condition: service_healthy
     environment:
       PORT: "8000"
+      BIND_ADDRESS: all
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       REDIS_URL: redis://redis:6379/0
       STORAGE_BACKEND: s3
