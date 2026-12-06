@@ -57,7 +57,10 @@ python -m pip install -r requirements-dev.txt
 python -m playwright install chromium
 ```
 
-## 4. 起栈并跑测试
+## 4. 起栈并跑测试（主路径，与 CI 同一套命令）
+
+15 分钟判定的运行记录来自这条路径：依赖全在仓内，`docker-compose.yml` 定义九个服务，
+`Dockerfile.e2e` 装好测试依赖与 Chromium，除 `cp .env.example .env` 外不需要手工配变量。
 
 ```bash
 # 1) 构建被测应用与测试镜像
@@ -87,9 +90,9 @@ docker compose down -v
 docker compose run --rm e2e-tests python -m pytest tests/test_anomaly_chains.py -q
 ```
 
-## 5. 无编排器时的本地跑法
+## 5. 无编排器时的本地跑法（备选路径，不参与 AC 判定）
 
-没有容器运行时也可以在本机跑，套件自己把桩、schema 与被测应用都起在测试进程里。
+机器上没有容器运行时时用来自测：套件自己把桩、schema 与被测应用都起在测试进程里。
 依赖只有 Python 3.11+ 与一个可连的 PostgreSQL 16，装齐依赖后五步：
 
 0. 装依赖（被测应用 + 测试工具，浏览器另装一次）：

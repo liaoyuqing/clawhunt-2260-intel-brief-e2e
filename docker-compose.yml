@@ -140,7 +140,7 @@ services:
       db:
         condition: service_healthy
       app:
-        condition: service_started
+        condition: service_healthy
       s3-store-stub:
         condition: service_healthy
     environment:

@@ -35,9 +35,12 @@ jobs:
       - name: build the images
         run: docker compose build
 
+      # --wait turns "every service reports healthy" into a hard assertion: a
+      # container that starts and then crashes fails this step instead of being
+      # papered over by a suite that runs the application in its own process.
       - name: start the dependencies
         run: |
-          docker compose up -d db redis s3-store-stub site-stub model-gateway-stub crm-stub notifier-stub app
+          docker compose up -d --wait --wait-timeout 240 db redis s3-store-stub site-stub model-gateway-stub crm-stub notifier-stub app
           docker compose ps
 
       - name: create the dedicated schema database

@@ -9,10 +9,17 @@ because containers need to listen on all interfaces.
 from __future__ import annotations
 
 import os
+import sys
+from pathlib import Path
 
 import uvicorn
 
-from app.net import loopback, wildcard
+# Launched as a plain script, the interpreter puts this directory - not the
+# checkout root - on the import path, so the application package would not be
+# importable. Anchor the path here as well as through PYTHONPATH.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.net import loopback, wildcard  # noqa: E402
 
 
 def main() -> None:
