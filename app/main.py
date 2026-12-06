@@ -107,6 +107,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         return dependency
 
+    def require_suite_token(x_actor_token: str | None = Header(default=None)) -> None:
+        """Bootstrap guard: proves the caller holds the run token, no actor row needed.
+
+        Seeding runs before any user exists, so it cannot demand a role; it still
+        refuses to serve without the token, and still fails closed when the token
+        is unconfigured.
+        """
+        if not settings.actor_token:
+            raise HTTPException(status_code=503, detail={"code": "actor_token_unconfigured", "message": "the suite token must be configured before the app serves requests"})
+        if not secrets.compare_digest(x_actor_token or "", settings.actor_token):
+            raise HTTPException(status_code=401, detail={"code": "actor_token_required", "message": "the suite token is required for this surface"})
+
     def actor_from_form(form, default: str | None = None) -> str:
         """Resolve the acting login for an HTML form, gated by the suite token."""
         supplied = str(form.get("actor_token") or "")
@@ -170,7 +182,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # ---------- seed ----------
     @app.post("/api/v1/admin/seed", status_code=201)
-    def seed(session: Session = Depends(db_session)):
+    def seed(_: None = Depends(require_suite_token), session: Session = Depends(db_session)):
         if not settings.allow_admin_seed:
             raise HTTPException(status_code=403, detail={"code": "seed_disabled", "message": "seeding is disabled"})
         people = [
@@ -190,11 +202,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # ---------- time control ----------
     @app.get("/api/v1/admin/clock")
-    def read_clock():
+    def read_clock(_: None = Depends(require_suite_token)):
         return {"now": clock.now().isoformat(), "today": clock.today().isoformat()}
 
     @app.post("/api/v1/admin/clock")
-    def set_clock(payload: dict):
+    def set_clock(payload: dict, user: User = Depends(require_roles(c.ROLE_STAFF, c.ROLE_SUPERVISOR))):
         if "now" in payload:
             value = clock.set(dt.datetime.fromisoformat(payload["now"]))
         else:
@@ -203,7 +215,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 hours=int(payload.get("advance_hours", payload.get("hours", 0))),
                 minutes=int(payload.get("advance_minutes", payload.get("minutes", 0))),
             )
-        event("clock_advanced", actor_id="admin", detail={"now": value.isoformat()})
+        event("clock_advanced", actor_id=user.login, detail={"now": value.isoformat()})
         return {"now": value.isoformat(), "today": clock.today().isoformat()}
 
     # ---------- sources ----------

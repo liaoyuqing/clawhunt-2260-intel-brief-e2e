@@ -66,6 +66,17 @@ def test_the_suite_token_is_not_a_repository_value(app):
     assert app.state.settings.actor_token == SUITE_TOKEN
 
 
+def test_admin_bootstrap_surfaces_still_need_credentials(client):
+    """Seeding runs before users exist, so it takes the token only; the clock takes a role."""
+    seeded = client.post("/api/v1/admin/seed")
+    assert seeded.status_code == 401
+    assert seeded.json()["detail"]["code"] == "actor_token_required"
+
+    clocked = client.post("/api/v1/admin/clock", headers={"X-Actor-Token": SUITE_TOKEN}, json={"advance_days": 1})
+    assert clocked.status_code == 401
+    assert clocked.json()["detail"]["code"] == "unauthenticated"
+
+
 def test_seed_is_idempotent(api):
     again = api.seed()
     assert again["created"] == []

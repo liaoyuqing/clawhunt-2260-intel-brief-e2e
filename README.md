@@ -11,7 +11,7 @@
 | 被测应用 | `app/` 下的 FastAPI 服务 | 覆盖链路所需的最小业务实现，非完整产品 |
 | 数据层 | PostgreSQL 16（pgvector 镜像）、Redis 7、S3 兼容对象存储 | 由 `docker-compose.yml` 编排 |
 | 外部系统 | 五个桩服务：虚构来源站点、模型网关、CRM（10 家虚构会员企业）、站内通知、S3 兼容对象存储 | 未来对接真实系统时替换对应 `*_BASE_URL` 与 `S3_*` |
-| 测试 | `tests/` 49 个用例，含 3 个浏览器页面用例 | 页面用例由 Playwright 驱动 Chromium |
+| 测试 | `tests/` 50 个用例，含 3 个浏览器页面用例 | 页面用例由 Playwright 驱动 Chromium |
 | CI | `.github/workflows/e2e.yml` | 起栈、跑迁移、跑套件、校验耗时预算、留档 |
 
 ## 2. 目录结构
@@ -175,25 +175,25 @@ secret key 现场重算，签名不符、密钥不符或没有签名一律 403�
 
 ## 8. 测试覆盖与实测
 
-49 个用例。交付时在本机（Windows、Python 3.11.9、真实 PostgreSQL 16、对象存储桩以同
-一份代码起在本地端口，其余四个桩以进程内方式起）实测三个阶段：
+50 个用例。本机（Windows、Python 3.11.9、真实 PostgreSQL 16，四个桩以进程内方式起）实测三段：
 
 | 阶段 | 命令 | 实测 | 退出码 |
 | --- | --- | --- | --- |
-| 迁移建表 | `python scripts/e2e_stages.py schema` | 1.84 秒 | 0 |
-| 整套测试 | `python scripts/e2e_stages.py suite` | 90.69 秒（`49 passed in 85.22s`） | 0 |
-| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 90.69 秒，未超 900 | 0 |
+| 迁移建表 | `python scripts/e2e_stages.py schema` | 1.54 秒 | 0 |
+| 整套测试 | `python scripts/e2e_stages.py suite` | 80.56 秒（`47 passed, 3 skipped in 76.70s`） | 0 |
+| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 80.56 秒，未超 900 | 0 |
 
-没有对象存储端点时，对象存储相关用例按 `skipif` 跳过而不是假装通过。
+本机没有对象存储端点，三条对象存储用例按 `skipif` 跳过而不是假装通过；同一份用例在编排里
+（栈内 S3 兼容桩在场）全部执行，所以 CI 那边是 49 个实跑、0 跳过——差的就是这三条。
 
 一次运行产出 `evidence/report.html`、`evidence/junit.xml`、`evidence/stages.jsonl`
 与六张页面截图，报告与截图的副本放在 `docs/checks/`，逐步记录见 `docs/CHECKS.md`。
 
-整栈编排的真实执行在 CI（GitHub Actions，ubuntu 运行器）。第 31 次运行
-（`47707197065`，HEAD `e990869`）结论成功，作业 166 秒、整次运行 170 秒，分步：
-临时铸造运行期密钥 0 秒、镜像构建 119 秒、起整栈 26 秒、建专用库 0 秒、迁移 3 秒、
-整套用例 9 秒（`49 passed in 5.97s`，阶段记录 7.81 秒）、套件卡口 2 秒、编排卡口 1 秒、
-上传报告 1 秒、收栈 2 秒，堆栈总耗时 159 秒。
+整栈编排的真实执行在 CI（GitHub Actions，ubuntu 运行器）。第 32 次运行
+（`47707987061`，HEAD `f00b6d0`）结论成功，作业 159 秒、整次运行 163 秒，分步：
+临时铸造运行期密钥 0 秒、镜像构建 116 秒、起整栈 20 秒、建专用库 0 秒、迁移 3 秒、
+整套用例 10 秒（`49 passed in 6.63s`，阶段记录 8.51 秒）、套件卡口 2 秒、编排卡口 2 秒、
+上传报告 1 秒、收栈 2 秒，堆栈总耗时 151 秒。
 起栈一步带 `--wait`，九个容器（含被测应用）全部 Healthy 才继续；该次运行的日志里没有
 `ModuleNotFoundError`、没有 traceback、没有容器重启记录。
 

@@ -28,7 +28,8 @@ class Api:
 
     # ---------- setup ----------
     def seed(self) -> dict:
-        response = self.post("/api/v1/admin/seed")
+        header = {"X-Actor-Token": SUITE_TOKEN}
+        response = self.client.post("/api/v1/admin/seed", headers=header)
         assert response.status_code == 201, response.text
         return response.json()
 
@@ -90,12 +91,12 @@ class Api:
 
     # ---------- time ----------
     def advance(self, **kwargs) -> dict:
-        response = self.post("/api/v1/admin/clock", json=kwargs)
+        response = self.post("/api/v1/admin/clock", actor=STAFF, json=kwargs)
         assert response.status_code == 200, response.text
         return response.json()
 
     def set_clock(self, when: str) -> dict:
-        response = self.post("/api/v1/admin/clock", json={"now": when})
+        response = self.post("/api/v1/admin/clock", actor=STAFF, json={"now": when})
         assert response.status_code == 200, response.text
         return response.json()
 
