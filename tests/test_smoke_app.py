@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from fastapi.testclient import TestClient
+
+from app.main import create_app
 from tests.helpers import STAFF
 
 
@@ -36,6 +39,19 @@ def test_identity_needs_the_suite_token(client, api):
     )
     assert page.status_code == 403
     assert page.json()["detail"]["code"] == "actor_token_required"
+
+
+def test_an_unconfigured_suite_token_refuses_service(app):
+    """Fail closed: no configured token means no service, never an open door."""
+    unguarded_settings = app.state.settings.with_overrides(actor_token="")
+    with TestClient(create_app(unguarded_settings)) as unguarded:
+        response = unguarded.post(
+            "/api/v1/sources",
+            headers={"X-Actor": STAFF},
+            json={"name": "no token", "base_url": "http://site-stub.example"},
+        )
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "actor_token_unconfigured"
 
 
 def test_seed_is_idempotent(api):

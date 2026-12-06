@@ -88,7 +88,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=401, detail={"code": "unauthenticated", "message": "X-Actor header is required"})
         # Header pair is a test double for a real session: the shared token is not a
         # credential, it only stops an unrelated local process from claiming a role.
-        if settings.actor_token and not secrets.compare_digest(x_actor_token or "", settings.actor_token):
+        # It fails closed: an unconfigured token refuses service instead of opening
+        # the door, so leaving the variable empty can never turn the check off.
+        if not settings.actor_token:
+            raise HTTPException(status_code=503, detail={"code": "actor_token_unconfigured", "message": "the suite token must be configured before the app serves requests"})
+        if not secrets.compare_digest(x_actor_token or "", settings.actor_token):
             raise HTTPException(status_code=401, detail={"code": "actor_token_required", "message": "the suite token is required alongside X-Actor"})
         user = session.execute(select(User).where(User.login == x_actor)).scalars().first()
         if user is None or user.deleted_at is not None:
@@ -106,7 +110,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def actor_from_form(form, default: str | None = None) -> str:
         """Resolve the acting login for an HTML form, gated by the suite token."""
         supplied = str(form.get("actor_token") or "")
-        if settings.actor_token and not secrets.compare_digest(supplied, settings.actor_token):
+        if not settings.actor_token:
+            raise HTTPException(status_code=503, detail={"code": "actor_token_unconfigured", "message": "the suite token must be configured before the app serves requests"})
+        if not secrets.compare_digest(supplied, settings.actor_token):
             raise HTTPException(status_code=403, detail={"code": "actor_token_required", "message": "the form must carry the suite token"})
         return str(form.get("actor_id") or default or settings.ui_staff_id)
 

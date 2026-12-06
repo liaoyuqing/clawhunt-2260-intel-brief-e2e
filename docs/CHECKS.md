@@ -22,7 +22,7 @@ CI，两侧分开写、不互相顶替：下面第 2 至第 4 节是本机实跑
 ```
 python scripts/e2e_stages.py schema
 SCHEMA_EXIT=0
-{"stage": "schema", "elapsed_seconds": 1.51, "exit_code": 0}
+{"stage": "schema", "elapsed_seconds": 2.73, "exit_code": 0}
 ```
 
 迁移执行后库内的表：
@@ -36,9 +36,9 @@ daily_reminder, fetch_attempt, intel_item, item_review, source_site
 
 ```
 python scripts/e2e_stages.py suite
-41 passed in 84.15s (0:01:24)
+42 passed in 79.90s (0:01:19)
 SUITE_EXIT=0
-{"stage": "suite", "elapsed_seconds": 90.48, "exit_code": 0}
+{"stage": "suite", "elapsed_seconds": 85.28, "exit_code": 0}
 ```
 
 对象存储两个用例这次是真跑，不是跳过：导出文件经过 boto3 路径式寻址写进对象存储，
@@ -48,11 +48,11 @@ SUITE_EXIT=0
 
 ```
 python scripts/e2e_stages.py budget --limit 900
-suite elapsed seconds: 90.48 (budget 900) -> ok
+suite elapsed seconds: 85.28 (budget 900) -> ok
 BUDGET_EXIT=0
 ```
 
-三个阶段的墙钟总耗时约 93 秒，其中整套测试 90.48 秒，离 900 秒的上限有一个数量级的余量。
+三个阶段的墙钟总耗时约 88 秒，其中整套测试 85.28 秒，离 900 秒的上限有一个数量级的余量。
 
 编排卡口在本机也验过三种情形（给一个临时目录当证据目录）：
 
@@ -76,10 +76,10 @@ no stack duration record found                          MISSING_EXIT=2
 | tests/test_object_store.py | 2 | 导出落对象存储、发布后从对象存储读回 |
 | tests/test_unit_policy.py | 12 | robots 分组选择与出站地址策略 |
 | tests/test_budget_gate.py | 7 | 两道卡口本身：超预算拒、未记录也拒 |
-| tests/test_smoke_app.py | 6 | 健康检查、元信息、时钟注入、请求身份令牌 |
+| tests/test_smoke_app.py | 7 | 健康检查、元信息、时钟注入、请求身份令牌、令牌未配置即拒服 |
 | tests/test_schema_migration.py | 2 | 迁移建表与审计列齐备 |
 
-合计 41 个用例，全通过（本机那次运行 84.15 秒，阶段记录 90.48 秒）。
+合计 42 个用例，全通过（本机那次运行 79.90 秒，阶段记录 85.28 秒）。
 
 ## 6. 页面证据
 
