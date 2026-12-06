@@ -72,8 +72,20 @@ def browser():
     from playwright.sync_api import sync_playwright
 
     SCREENSHOTS.mkdir(parents=True, exist_ok=True)
+    # Two flags matter when the browser drives the stack instead of a process on
+    # this machine: --no-proxy-server keeps it off whatever proxy the build
+    # machine exports, and disabling the HTTPS upgrade features stops Chromium
+    # from promoting a plain http navigation on a single-label host to TLS,
+    # which the plain application port answers with a protocol error.
     with sync_playwright() as runtime:
-        engine = runtime.chromium.launch(headless=True, args=["--disable-dev-shm-usage"])
+        engine = runtime.chromium.launch(
+            headless=True,
+            args=[
+                "--disable-dev-shm-usage",
+                "--no-proxy-server",
+                "--disable-features=HttpsUpgrades,HttpsFirstModeV2,HttpsFirstBalancedModeAutoEnable",
+            ],
+        )
         yield engine
         engine.close()
 
