@@ -23,7 +23,9 @@ from tests.helpers import STAFF, SUPERVISOR, Api
 SCREENSHOTS = Path(os.environ.get("E2E_SCREENSHOT_DIR", Path(__file__).resolve().parents[1] / "evidence" / "screenshots"))
 
 # Set by the orchestrated run: the application container and the address the
-# site stub answers on inside the compose network. Both are empty locally.
+# site stub answers on inside the compose network. Both are empty locally. The
+# application is addressed by its dotted compose alias, because Chromium turns a
+# plain http navigation to a single label host into a TLS attempt.
 APP_UNDER_TEST_URL = os.environ.get("APP_UNDER_TEST_URL", "").strip()
 SITE_PUBLIC_URL = os.environ.get("STUB_SITE_PUBLIC_URL", "").strip()
 

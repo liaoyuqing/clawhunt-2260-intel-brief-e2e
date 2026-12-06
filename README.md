@@ -130,7 +130,9 @@ docker compose run --rm e2e-tests python -m pytest tests/test_anomaly_chains.py 
    `uvicorn` 起在一个空闲端口上，供 Chromium 访问。桩的套接字改写让出站校验看到的
    仍是逻辑主机名，不因本地端口而放宽。
    想反过来让浏览器访问栈里那个被测应用，设 `APP_UNDER_TEST_URL` 与 `STUB_SITE_PUBLIC_URL`，
-   页面用例就不再自起服务、也不自起站点桩——编排里正是这么配的。
+   页面用例就不再自起服务、也不自起站点桩——编排里正是这么配的。注意应用在编排网络里还挂了
+   一个带点的别名 `app.intelbrief`：Chromium 会把指向单段主机名的 http 导航升级成 TLS，
+   而应用的明文端口只认 http，所以浏览器必须走带点的名字，其余客户端仍用短服务名。
 
    ```bash
    python -m pytest tests -q --html=evidence/report.html --self-contained-html
@@ -178,9 +180,9 @@ secret key 现场重算，签名不符、密钥不符或没有签名一律 403�
 
 | 阶段 | 命令 | 实测 | 退出码 |
 | --- | --- | --- | --- |
-| 迁移建表 | `python scripts/e2e_stages.py schema` | 1.95 秒 | 0 |
-| 整套测试 | `python scripts/e2e_stages.py suite` | 89.11 秒（`49 passed in 84.95s`） | 0 |
-| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 89.11 秒，未超 900 | 0 |
+| 迁移建表 | `python scripts/e2e_stages.py schema` | 1.7 秒 | 0 |
+| 整套测试 | `python scripts/e2e_stages.py suite` | 87.96 秒（`49 passed in 83.65s`） | 0 |
+| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 87.96 秒，未超 900 | 0 |
 
 没有对象存储端点时，对象存储相关用例按 `skipif` 跳过而不是假装通过。
 

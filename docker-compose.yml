@@ -131,6 +131,15 @@ services:
       UI_STAFF_ID: staff.lin
       UI_SUPERVISOR_ID: supervisor.zhou
       ACTOR_TOKEN: ${ACTOR_TOKEN:?ACTOR_TOKEN must be set, see .env.example}
+    # The browser refuses to speak plain http to a single label host: it promotes
+    # such a navigation to TLS and the plain application port answers with a
+    # protocol error. The alias gives the same container a dotted name inside the
+    # compose network, so the page cases can drive it over http while every other
+    # client keeps using the short service name.
+    networks:
+      default:
+        aliases:
+          - app.intelbrief
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://app:8000/healthz', timeout=5).status == 200 else 1)"]
       interval: 5s
@@ -162,7 +171,8 @@ services:
       E2E_SCREENSHOT_DIR: /srv/evidence/screenshots
       # The browser cases drive the containerised application over the compose
       # network; with these two set the page tests never start their own server.
-      APP_UNDER_TEST_URL: http://app:8000
+      # The dotted alias is what keeps Chromium on plain http.
+      APP_UNDER_TEST_URL: http://app.intelbrief:8000
       STUB_SITE_PUBLIC_URL: http://site-stub
       E2E_STORAGE_BACKEND: s3
       E2E_S3_ENDPOINT: http://s3-store-stub:9000
