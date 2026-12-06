@@ -34,7 +34,7 @@ APP_ROOT = Path(__file__).resolve().parent
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    settings = settings or Settings.from_env()
+    settings = (settings or Settings.from_env()).validate()
     configure_logging(settings.log_dir)
 
     database = Database(settings.database_url)

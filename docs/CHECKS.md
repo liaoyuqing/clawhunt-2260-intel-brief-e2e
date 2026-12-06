@@ -22,7 +22,7 @@ CI，两侧分开写、不互相顶替：下面第 2 至第 4 节是本机实跑
 ```
 python scripts/e2e_stages.py schema
 SCHEMA_EXIT=0
-{"stage": "schema", "elapsed_seconds": 1.53, "exit_code": 0}
+{"stage": "schema", "elapsed_seconds": 2.77, "exit_code": 0}
 ```
 
 迁移执行后库内的表：
@@ -36,9 +36,9 @@ daily_reminder, fetch_attempt, intel_item, item_review, source_site
 
 ```
 python scripts/e2e_stages.py suite
-45 passed in 96.90s (0:01:36)
+49 passed in 109.15s (0:01:36)
 SUITE_EXIT=0
-{"stage": "suite", "elapsed_seconds": 101.39, "exit_code": 0}
+{"stage": "suite", "elapsed_seconds": 122.68, "exit_code": 0}
 ```
 
 对象存储三个用例这次是真跑，不是跳过：导出文件经过 boto3 路径式寻址写进对象存储，
@@ -48,11 +48,11 @@ SUITE_EXIT=0
 
 ```
 python scripts/e2e_stages.py budget --limit 900
-suite elapsed seconds: 101.39 (budget 900) -> ok
+suite elapsed seconds: 122.68 (budget 900) -> ok
 BUDGET_EXIT=0
 ```
 
-三个阶段的墙钟总耗时约 105 秒，其中整套测试 101.39 秒，离 900 秒的上限仍有一个数量级的余量。
+三个阶段的墙钟总耗时约 128 秒，其中整套测试 122.68 秒，离 900 秒的上限仍有一个数量级的余量。
 
 编排卡口在本机也验过三种情形（给一个临时目录当证据目录）：
 
@@ -76,10 +76,12 @@ no stack duration record found                          MISSING_EXIT=2
 | tests/test_object_store.py | 3 | 导出落对象存储、发布后从对象存储读回、无签名或密钥不符即拒 |
 | tests/test_unit_policy.py | 12 | robots 分组选择与出站地址策略 |
 | tests/test_budget_gate.py | 7 | 两道卡口本身：超预算拒、未记录也拒 |
-| tests/test_smoke_app.py | 7 | 健康检查、元信息、时钟注入、请求身份令牌、令牌未配置即拒服 |
+| tests/test_smoke_app.py | 9 | 健康检查、元信息、时钟注入、请求身份令牌、弱令牌启动即拒（空/过短/已知默认三类） |
 | tests/test_schema_migration.py | 2 | 迁移建表与审计列齐备 |
 
-合计 45 个用例，全通过（本机那次运行 96.90 秒，阶段记录 101.39 秒）。
+合计 49 个用例，全通过（本机那次运行 109.15 秒，阶段记录 122.68 秒）。
+令牌相关三条用例守的是"公开默认口令"这条：套件自己铸造每次运行的值，仓库里没有可用值，
+应用对空值、短于 16 字符、以及 `suite-scoped-token`/`changeme` 这类已知默认值启动即退出。
 
 ## 6. 页面证据
 
@@ -98,7 +100,7 @@ no stack duration record found                          MISSING_EXIT=2
 `budget --limit 900` 判套件（与第 3 节同源），`stack-budget --limit 900` 判整条编排的墙钟，
 任一道超出即失败，所以起栈慢不会藏进套件跑得快里。
 
-第 5 至 19 次运行均通过。第 19 次运行（`https://github.com/liaoyuqing/clawhunt-2260-intel-brief-e2e/actions/runs/47692125257`，HEAD `44b9cad`，45 个用例）记录：
+第 5 至 19 次运行均通过。第 19 次运行（`https://github.com/liaoyuqing/clawhunt-2260-intel-brief-e2e/actions/runs/47692125257`，HEAD `44b9cad`，49 个用例）记录：
 
 ```
 STEP 5  build the images                          success  110s

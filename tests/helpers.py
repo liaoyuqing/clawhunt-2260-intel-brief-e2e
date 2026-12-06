@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-import os
 from typing import Any
+
+from tests.suite_token import SUITE_TOKEN
 
 STAFF = "staff.lin"
 SUPERVISOR = "supervisor.zhou"
 MANAGER = "manager.wu"
 MANAGER_ALT = "manager.he"
-
-
-SUITE_TOKEN = os.environ.get("E2E_ACTOR_TOKEN", "suite-scoped-token")
 
 
 class Api:

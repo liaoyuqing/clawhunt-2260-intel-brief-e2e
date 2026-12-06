@@ -10,6 +10,46 @@ def _csv(raw: str) -> tuple[str, ...]:
     return tuple(chunk.strip() for chunk in raw.split(",") if chunk.strip())
 
 
+# Values a copied tutorial or template would leave behind. Any of them is a
+# published secret rather than a run-scoped one, so the service refuses to boot
+# with them instead of quietly accepting a password the whole world knows.
+WEAK_ACTOR_TOKENS = frozenset(
+    {
+        "suite-scoped-token",
+        "actor-token",
+        "changeme",
+        "change-me",
+        "secret",
+        "test",
+        "password",
+        "token",
+    }
+)
+ACTOR_TOKEN_MIN_LENGTH = 16
+
+
+class ConfigurationError(RuntimeError):
+    """Raised at boot when a setting cannot be serviced safely."""
+
+
+def check_actor_token(token: str) -> str:
+    """Refuse to serve with an empty, short or well-known suite token."""
+    if not token:
+        raise ConfigurationError(
+            "the suite token must be a run-scoped random value: ACTOR_TOKEN is empty, "
+            "generate one with python -c \"import secrets; print(secrets.token_hex(24))\""
+        )
+    if len(token) < ACTOR_TOKEN_MIN_LENGTH:
+        raise ConfigurationError(
+            f"the suite token must be a run-scoped random value: ACTOR_TOKEN is shorter than {ACTOR_TOKEN_MIN_LENGTH} characters"
+        )
+    if token.strip().lower() in WEAK_ACTOR_TOKENS:
+        raise ConfigurationError(
+            "the suite token must be a run-scoped random value: ACTOR_TOKEN is a published default, generate a fresh one per run"
+        )
+    return token
+
+
 @dataclass(frozen=True)
 class Settings:
     """Every value comes from the environment; nothing is baked into the image."""
@@ -65,6 +105,11 @@ class Settings:
             bind_host=os.environ.get("BIND_HOST", ""),
             bind_port=int(os.environ.get("BIND_PORT", "8000")),
         )
+
+    def validate(self) -> "Settings":
+        """Boot gate: refuse settings that would serve with a published secret."""
+        check_actor_token(self.actor_token)
+        return self
 
     def with_overrides(self, **kwargs) -> "Settings":
         return replace(self, **kwargs)

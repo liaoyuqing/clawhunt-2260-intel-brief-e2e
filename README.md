@@ -11,7 +11,7 @@
 | 被测应用 | `app/` 下的 FastAPI 服务 | 覆盖链路所需的最小业务实现，非完整产品 |
 | 数据层 | PostgreSQL 16（pgvector 镜像）、Redis 7、S3 兼容对象存储 | 由 `docker-compose.yml` 编排 |
 | 外部系统 | 五个桩服务：虚构来源站点、模型网关、CRM（10 家虚构会员企业）、站内通知、S3 兼容对象存储 | 未来对接真实系统时替换对应 `*_BASE_URL` 与 `S3_*` |
-| 测试 | `tests/` 31 个用例，含 3 个浏览器页面用例 | 页面用例由 Playwright 驱动 Chromium |
+| 测试 | `tests/` 49 个用例，含 3 个浏览器页面用例 | 页面用例由 Playwright 驱动 Chromium |
 | CI | `.github/workflows/e2e.yml` | 起栈、跑迁移、跑套件、校验耗时预算、留档 |
 
 ## 2. 目录结构
@@ -24,10 +24,11 @@ app/                  被测应用
   security/           robots 解析、出站地址校验
   services/           抓取、管道、工作流、存储、桩客户端
   templates/          员工版与对外版简报模板（Markdown / HTML）
-stubs/                虚构来源站点、模型网关、CRM、站内通知
+stubs/                虚构来源站点、模型网关、CRM、站内通知、S3 兼容对象存储
   data/members.json   10 家虚构会员企业名册
 alembic/              迁移脚本（初始 schema 与 ORM 元数据一致）
 tests/                端到端与策略单元测试
+  suite_token.py      每次运行现铸的请求身份令牌（仓库不含可用值）
   test_main_chain.py  主链路
   test_anomaly_chains.py  4 条异常链路
   test_expiry.py      过期下线与草稿剔除
@@ -43,12 +44,16 @@ evidence/             运行报告、JUnit、页面截图
 - 容器运行时：Docker 或 Podman，含 compose 子命令（下文命令以 docker 为例）
 - 本机不需要另装 PostgreSQL / Redis / 对象存储，全部由编排提供
 
-先把编排用的变量文件准备好，缺 `POSTGRES_PASSWORD` 时 compose 会直接报错而不是
-用某个默认口令起库：
+编排需要四个秘密：数据库口令、对象存储的一对密钥、请求身份令牌。仓库不提供任何默认值，
+`.env.example` 里这四个键都是空的，缺任何一个 compose 都会直接报错而不是拿某个公开值起栈：
 
 ```bash
 cp .env.example .env
+python -c "import secrets; print(secrets.token_hex(24))"   # 每行秘密各生成一次，填进 .env
 ```
+
+令牌另有启动自检：为空、短于 16 个字符、或命中 `suite-scoped-token`、`changeme` 这类
+已知默认值时，应用直接抛错退出，不会以弱口令起服务。
 
 依赖安装：
 
@@ -111,9 +116,12 @@ docker compose run --rm e2e-tests python -m pytest tests/test_anomaly_chains.py 
 2. 想让导出走对象存储，再起一个 S3 兼容桩（不起也行，默认写本地目录）：
 
    ```bash
-   python scripts/serve_stub.py s3_store 9001   # 需先 export S3_STUB_ROOT=<一个可写目录>
+   export S3_STUB_ROOT=<一个可写目录>
+   export S3_ACCESS_KEY=$(python -c "import secrets; print(secrets.token_hex(16))")
+   export S3_SECRET_KEY=$(python -c "import secrets; print(secrets.token_hex(24))")
+   python scripts/serve_stub.py s3_store 9001
    export E2E_STORAGE_BACKEND=s3 E2E_S3_ENDPOINT=http://<该主机>:9001
-   export E2E_S3_BUCKET=intel-brief E2E_S3_ACCESS_KEY=testaccess E2E_S3_SECRET_KEY=testsecret
+   export E2E_S3_BUCKET=intel-brief E2E_S3_ACCESS_KEY="$S3_ACCESS_KEY" E2E_S3_SECRET_KEY="$S3_SECRET_KEY"
    ```
 
 3. 直接跑套件。`conftest.py` 会在会话开始时用 `uvicorn` 线程起四个桩
@@ -163,14 +171,14 @@ secret key 现场重算，签名不符、密钥不符或没有签名一律 403�
 
 ## 8. 测试覆盖与实测
 
-45 个用例。交付时在本机（Windows、Python 3.11.9、真实 PostgreSQL 16、对象存储桩以同
+49 个用例。交付时在本机（Windows、Python 3.11.9、真实 PostgreSQL 16、对象存储桩以同
 一份代码起在本地端口，其余四个桩以进程内方式起）实测三个阶段：
 
 | 阶段 | 命令 | 实测 | 退出码 |
 | --- | --- | --- | --- |
-| 迁移建表 | `python scripts/e2e_stages.py schema` | 1.53 秒 | 0 |
-| 整套测试 | `python scripts/e2e_stages.py suite` | 101.39 秒（`45 passed in 96.90s`） | 0 |
-| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 101.39 秒，未超 900 | 0 |
+| 迁移建表 | `python scripts/e2e_stages.py schema` | 2.77 秒 | 0 |
+| 整套测试 | `python scripts/e2e_stages.py suite` | 122.68 秒（`49 passed in 109.15s`） | 0 |
+| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 122.68 秒，未超 900 | 0 |
 
 没有对象存储端点时，对象存储相关用例按 `skipif` 跳过而不是假装通过。
 
@@ -194,8 +202,8 @@ secret key 现场重算，签名不符、密钥不符或没有签名一律 403�
 `S3_ENDPOINT`、`S3_BUCKET`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、
 `SOURCE_SITE_BASE_URL`、`MODEL_GATEWAY_BASE_URL`、`CRM_BASE_URL`、`NOTIFIER_BASE_URL`、
 `SSRF_ALLOW_HOSTS`、`SSRF_DENY_HOSTS`、`LOG_DIR`、`UI_STAFF_ID`、`UI_SUPERVISOR_ID`、
-`ACTOR_TOKEN`（套件级请求身份令牌，与 `X-Actor` 成对校验，**留空即拒服**，返回 503）。
-仓库内不含任何密钥；部署时由运行环境注入。
+`ACTOR_TOKEN`（请求身份令牌，与 `X-Actor` 成对校验；为空、过短或命中已知默认值时启动即退出）。
+仓库内不含任何可用的密钥值；本地由运行者生成写进被忽略的 `.env`，CI 每次运行现生成。
 
 ## 10. 合规要点
 
@@ -204,9 +212,13 @@ secret key 现场重算，签名不符、密钥不符或没有签名一律 403�
 - robots 按 RFC 9309 选择代理分组，最长路径优先，同长度 Allow 胜出
 - 出站请求逐跳校验：禁止回环、私网、链路本地与云元数据地址，只放行 80/443
 - 每次拦截都写一条审计行与一条结构化日志，断言同时校验状态码、日志与条目状态
-- 请求身份由 `X-Actor` 加 `X-Actor-Token` 注入：token 是测试套件级的共享秘密，由
-  `ACTOR_TOKEN` 环境变量提供，缺 token 或 token 不符直接 401，页面表单同样要求它，
-  防止同机的无关进程靠猜登录名冒充角色。它仍只是构造"主管审批自己核对的条目"这类
-  越权断言的受控替身，不是生产鉴权设计；真实部署必须换成正式认证与权限模型
-- 仓库里没有任何凭据：`.env` 被 `.gitignore` 忽略，`.env.example` 只有一次性测试栈
-  的本地值，CI 的口令与对象存储密钥来自工作流环境变量
+- 请求身份由 `X-Actor` 加 `X-Actor-Token` 注入：`X-Actor` 只声明"以谁的身份发请求"，
+  秘密全在 token 上，两者同时匹配才放行，缺 token 或 token 不符直接 401，页面表单同样要求它
+- token 是一次性值：CI 每次运行 `openssl rand -hex 24` 现生成并 `::add-mask::`，本地由
+  运行者生成进被忽略的 `.env`，仓库里该键为空；套件在本机跑时自己 `token_hex(24)` 铸造。
+  应用启动对空值、短值与已知默认值 fail-fast，照抄旧教程也起不来
+- 日志与审计不落 token 值，只记请求身份与请求 id
+- 它仍只是构造"主管审批自己核对的条目"这类越权断言的受控替身，不是生产鉴权设计；
+  真实部署必须换成正式认证与权限模型
+- 仓库里没有任何可用的凭据：`.env` 被 `.gitignore` 忽略，`.env.example` 四个秘密键全为空，
+  CI 的口令、对象存储密钥与令牌都由工作流现生成

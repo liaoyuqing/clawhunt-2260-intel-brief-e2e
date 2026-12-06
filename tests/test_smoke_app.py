@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
-from tests.helpers import STAFF
+from app.settings import ConfigurationError
+from tests.helpers import STAFF, SUITE_TOKEN
 
 
 def test_health_reports_dependencies(client):
@@ -41,17 +43,27 @@ def test_identity_needs_the_suite_token(client, api):
     assert page.json()["detail"]["code"] == "actor_token_required"
 
 
-def test_an_unconfigured_suite_token_refuses_service(app):
-    """Fail closed: no configured token means no service, never an open door."""
-    unguarded_settings = app.state.settings.with_overrides(actor_token="")
-    with TestClient(create_app(unguarded_settings)) as unguarded:
-        response = unguarded.post(
-            "/api/v1/sources",
-            headers={"X-Actor": STAFF},
-            json={"name": "no token", "base_url": "http://site-stub.example"},
-        )
-    assert response.status_code == 503
-    assert response.json()["detail"]["code"] == "actor_token_unconfigured"
+@pytest.mark.parametrize(
+    "supplied",
+    [
+        pytest.param("", id="empty"),
+        pytest.param("short-value", id="too-short"),
+        pytest.param("suite-scoped-token", id="published-default"),
+        pytest.param("changeme", id="tutorial-default"),
+    ],
+)
+def test_a_published_suite_token_stops_the_boot(app, supplied):
+    """Fail fast: a published or weak token is refused before anything listens."""
+    with pytest.raises(ConfigurationError) as refused:
+        create_app(app.state.settings.with_overrides(actor_token=supplied))
+    assert "run-scoped random value" in str(refused.value)
+
+
+def test_the_suite_token_is_not_a_repository_value(app):
+    """The running token is minted per run, so no file can preselect it."""
+    assert len(SUITE_TOKEN) >= 16
+    assert SUITE_TOKEN.lower() not in {"suite-scoped-token", "changeme", "test", "secret"}
+    assert app.state.settings.actor_token == SUITE_TOKEN
 
 
 def test_seed_is_idempotent(api):

@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT))
 
 from app.main import create_app  # noqa: E402
 from app.settings import Settings  # noqa: E402
+from tests.suite_token import SUITE_TOKEN  # noqa: E402
 
 
 def scoped_url(url: str, schema: str) -> str:
@@ -54,9 +55,9 @@ def settings(run_schema, stub_stack, tmp_path_factory):
         log_dir=str(log_dir),
         ui_staff_id="staff.lin",
         ui_supervisor_id="supervisor.zhou",
-        # The suite port carries a shared token so another local process cannot
-        # claim a role by guessing a login name. It is a test double, not auth.
-        actor_token=os.environ.get("E2E_ACTOR_TOKEN", "suite-scoped-token"),
+        # Minted per run by tests/suite_token.py: no value for it exists in the
+        # repository, so a copied checkout cannot be started with a known token.
+        actor_token=SUITE_TOKEN,
     )
 
 
