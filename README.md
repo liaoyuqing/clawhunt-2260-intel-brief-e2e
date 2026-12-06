@@ -75,6 +75,7 @@ docker compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
 docker compose run --rm e2e-tests python scripts/e2e_stages.py schema
 docker compose run --rm e2e-tests python scripts/e2e_stages.py suite
 docker compose run --rm e2e-tests python scripts/e2e_stages.py budget --limit 900
+# 工作流还会调用 stack-budget --limit 900，判整条编排的墙钟（构建+起栈+迁移+套件+收栈）
 
 # 5) 收工
 docker compose down -v
@@ -89,9 +90,16 @@ docker compose run --rm e2e-tests python -m pytest tests/test_anomaly_chains.py 
 ## 5. 无编排器时的本地跑法
 
 没有容器运行时也可以在本机跑，套件自己把桩、schema 与被测应用都起在测试进程里。
-四步就够：
+依赖只有 Python 3.11+ 与一个可连的 PostgreSQL 16，装齐依赖后五步：
 
-1. 准备一个可写的 PostgreSQL 16 库（任何一台上可连到的实例都行），导出连接串：
+0. 装依赖（被测应用 + 测试工具，浏览器另装一次）：
+
+   ```bash
+   python -m pip install -r requirements.txt -r requirements-dev.txt
+   ```
+
+1. 准备一个可写的 PostgreSQL 16 库（任何可连到的实例都行，用 `createdb` 或任一带口令的
+   客户端建库；口令只放环境变量，不写进文件），导出连接串：
 
    ```bash
    export E2E_DATABASE_URL="postgresql+psycopg://USER:PASSWORD@HOST:PORT/DBNAME"
@@ -149,14 +157,14 @@ docker compose run --rm e2e-tests python -m pytest tests/test_anomaly_chains.py 
 
 ## 8. 测试覆盖与实测
 
-34 个用例。交付时在本机（Windows、Python 3.11.9、真实 PostgreSQL 16、对象存储桩以同
+41 个用例。交付时在本机（Windows、Python 3.11.9、真实 PostgreSQL 16、对象存储桩以同
 一份代码起在本地端口，其余四个桩以进程内方式起）实测三个阶段：
 
 | 阶段 | 命令 | 实测 | 退出码 |
 | --- | --- | --- | --- |
-| 迁移建表 | `python scripts/e2e_stages.py schema` | 2.97 秒 | 0 |
-| 整套测试 | `python scripts/e2e_stages.py suite` | 86.78 秒（`34 passed in 79.25s`） | 0 |
-| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 86.78 秒，未超 900 | 0 |
+| 迁移建表 | `python scripts/e2e_stages.py schema` | 1.51 秒 | 0 |
+| 整套测试 | `python scripts/e2e_stages.py suite` | 90.48 秒（`41 passed in 84.15s`） | 0 |
+| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 90.48 秒，未超 900 | 0 |
 
 没有对象存储端点时，那两个用例按 `skipif` 跳过而不是假装通过。
 
@@ -171,8 +179,9 @@ docker compose run --rm e2e-tests python -m pytest tests/test_anomaly_chains.py 
 （`34 passed in 6.48s`）、堆栈 169 秒。两次的差异全在镜像构建（94 秒对 133 秒），
 套件本身都在 10 秒内。
 
-工作流把卡口放在整套测试本身（`budget --limit 900`），与上面第二行是同一个判据；
-镜像构建时间不进门禁，因为它随运行器缓存波动，但整条链路的墙钟数字照上面一行如实给出。
+工作流有两道卡口、共用 15 分钟判据：`budget --limit 900` 判整套测试本身（与上面第二行同源），
+`stack-budget --limit 900` 判整条编排——镜像构建、起栈、迁移、套件、收栈，墙钟由工作流首尾
+两步算出并落盘。任一道超出即失败，起栈慢藏不进跑得快里。
 
 ## 9. 配置项
 

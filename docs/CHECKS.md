@@ -22,7 +22,7 @@ CI，两侧分开写、不互相顶替：下面第 2 至第 4 节是本机实跑
 ```
 python scripts/e2e_stages.py schema
 SCHEMA_EXIT=0
-{"stage": "schema", "elapsed_seconds": 2.97, "exit_code": 0}
+{"stage": "schema", "elapsed_seconds": 1.51, "exit_code": 0}
 ```
 
 迁移执行后库内的表：
@@ -36,9 +36,9 @@ daily_reminder, fetch_attempt, intel_item, item_review, source_site
 
 ```
 python scripts/e2e_stages.py suite
-34 passed in 79.25s (0:01:19)
+41 passed in 84.15s (0:01:24)
 SUITE_EXIT=0
-{"stage": "suite", "elapsed_seconds": 86.78, "exit_code": 0}
+{"stage": "suite", "elapsed_seconds": 90.48, "exit_code": 0}
 ```
 
 对象存储两个用例这次是真跑，不是跳过：导出文件经过 boto3 路径式寻址写进对象存储，
@@ -48,11 +48,22 @@ SUITE_EXIT=0
 
 ```
 python scripts/e2e_stages.py budget --limit 900
-suite elapsed seconds: 86.78 (budget 900) -> ok
+suite elapsed seconds: 90.48 (budget 900) -> ok
 BUDGET_EXIT=0
 ```
 
-三个阶段的墙钟总耗时约 90 秒，其中整套测试 86.78 秒，离 900 秒的上限有一个数量级的余量。
+三个阶段的墙钟总耗时约 93 秒，其中整套测试 90.48 秒，离 900 秒的上限有一个数量级的余量。
+
+编排卡口在本机也验过三种情形（给一个临时目录当证据目录）：
+
+```
+stack elapsed seconds: 740 (budget 900) -> ok          UNDER_EXIT=0
+stack elapsed seconds: 1200 (budget 900) -> over budget  OVER_EXIT=1
+no stack duration record found                          MISSING_EXIT=2
+```
+
+未记录即失败（退出码 2），不当成通过。本机没有容器运行时，所以 740 与 1200 是造出来的
+记录值，只验证判定逻辑；真实的墙钟数字来自 CI 第 7 节。
 
 ## 5. 用例分布
 
@@ -64,10 +75,11 @@ BUDGET_EXIT=0
 | tests/test_pages_e2e.py | 3 | 页面建来源、页面逐条核对、页面审批简报 |
 | tests/test_object_store.py | 2 | 导出落对象存储、发布后从对象存储读回 |
 | tests/test_unit_policy.py | 12 | robots 分组选择与出站地址策略 |
+| tests/test_budget_gate.py | 7 | 两道卡口本身：超预算拒、未记录也拒 |
 | tests/test_smoke_app.py | 6 | 健康检查、元信息、时钟注入、请求身份令牌 |
 | tests/test_schema_migration.py | 2 | 迁移建表与审计列齐备 |
 
-合计 34 个用例，全通过。
+合计 41 个用例，全通过（本机那次运行 84.15 秒，阶段记录 90.48 秒）。
 
 ## 6. 页面证据
 
@@ -82,8 +94,9 @@ BUDGET_EXIT=0
 ## 7. CI 侧执行
 
 工作流 `.github/workflows/e2e.yml` 在 ubuntu 上依次做：构建镜像、起整栈、建专用库、
-跑迁移、跑套件、跑耗时卡口、上传报告、收栈。它把卡口放在整套测试本身
-（`budget --limit 900`），与本机第 3 节的判据一致。
+跑迁移、跑套件、跑套件卡口、记墙钟、跑编排卡口、上传报告、收栈。卡口有两道，共用 15 分钟判据：
+`budget --limit 900` 判套件（与第 3 节同源），`stack-budget --limit 900` 判整条编排的墙钟，
+任一道超出即失败，所以起栈慢不会藏进套件跑得快里。
 
 第 5 至 11 次运行均通过。第 11 次运行（`https://github.com/liaoyuqing/clawhunt-2260-intel-brief-e2e/actions/runs/47677807268`，HEAD `90fac25`）记录：
 
@@ -104,8 +117,8 @@ stack elapsed seconds: 122
 {"stage": "suite", "elapsed_seconds": 6.25, "exit_code": 0}
 ```
 
-作业 135 秒、整次运行 140 秒，都远低于 15 分钟；卡口判的仍是套件时间，
-因为镜像构建时间随运行器缓存波动，混进"测试耗时"会让判据飘。
+作业 135 秒、整次运行 140 秒，都远低于 15 分钟；套件卡口 6.25 秒、编排卡口 122 秒，两道都过。
+编排卡口的判据是墙钟 122 秒对 900 秒，镜像构建 94 秒因此也被它兜住，不是被剔除。
 
 CI 侧 JUnit 里 34 条用例合计 4.71 秒，三个页面用例分别 0.992 / 0.280 / 0.304 秒，
 与上表的套件阶段一致。

@@ -56,14 +56,19 @@ jobs:
         run: docker compose run --rm e2e-tests python scripts/e2e_stages.py budget --limit 900
 
       - name: record the wall clock total
-        if: always()
         run: |
           END=$(date +%s)
           TOTAL=$((END - STACK_START))
           echo "stack elapsed seconds: $TOTAL"
           mkdir -p evidence
-          echo "stack elapsed seconds: $TOTAL" > evidence/stack-duration.txt || true
-          cat evidence/stages.jsonl || true
+          echo "stack elapsed seconds: $TOTAL" > evidence/stack-duration.txt
+          cat evidence/stages.jsonl
+
+      # The suite gate above only judges pytest. This gate judges the whole
+      # orchestration - image build, stack start, migration, suite - against the
+      # same fifteen minutes, so a slow start cannot hide behind a fast suite.
+      - name: enforce the fifteen minute budget on the whole orchestration
+        run: docker compose run --rm e2e-tests python scripts/e2e_stages.py stack-budget --limit 900
 
       - name: upload the run report
         if: always()
