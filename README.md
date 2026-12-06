@@ -141,8 +141,10 @@ docker compose run --rm e2e-tests python -m pytest tests/test_anomaly_chains.py 
 | 站内通知 | 8084 | `POST /api/v1/notifications` | 按 `idempotency_key` 去重，可回查投递结果 |
 | S3 兼容对象存储 | 9000 | `PUT/HEAD/GET /{bucket}/{key}` | 导出文件真正落盘；应用侧走 boto3 路径式寻址，与生产同一段代码 |
 
-对象存储是自实现的小服务，不做签名校验、只保留对象字节，但会校验 `S3_ACCESS_KEY`：
-不配即整体拒服，配了则匿名或键不符一律 403，同网段的无关进程读不走、也覆盖不了制品。
+对象存储是自实现的小服务，按真实服务的做法校验 SigV4 请求签名：签名由配置的 access key 与
+secret key 现场重算，签名不符、密钥不符或没有签名一律 403，`S3_ACCESS_KEY`/`S3_SECRET_KEY`
+不配即整体拒服，同网段的无关进程读不走也覆盖不了制品；它仍只是测试替身，不实现 ACL 与
+分片上传。
 它存在的理由是让导出链路经过真实的网络客户端，而不是在进程内被替换成字典。生产里换成
 任意 S3 兼容服务即可，应用只认 `STORAGE_BACKEND` 与 `S3_*`。
 
@@ -161,27 +163,27 @@ docker compose run --rm e2e-tests python -m pytest tests/test_anomaly_chains.py 
 
 ## 8. 测试覆盖与实测
 
-43 个用例。交付时在本机（Windows、Python 3.11.9、真实 PostgreSQL 16、对象存储桩以同
+45 个用例。交付时在本机（Windows、Python 3.11.9、真实 PostgreSQL 16、对象存储桩以同
 一份代码起在本地端口，其余四个桩以进程内方式起）实测三个阶段：
 
 | 阶段 | 命令 | 实测 | 退出码 |
 | --- | --- | --- | --- |
-| 迁移建表 | `python scripts/e2e_stages.py schema` | 1.85 秒 | 0 |
-| 整套测试 | `python scripts/e2e_stages.py suite` | 87.09 秒（`43 passed in 81.92s`） | 0 |
-| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 87.09 秒，未超 900 | 0 |
+| 迁移建表 | `python scripts/e2e_stages.py schema` | 1.53 秒 | 0 |
+| 整套测试 | `python scripts/e2e_stages.py suite` | 101.39 秒（`45 passed in 96.90s`） | 0 |
+| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 101.39 秒，未超 900 | 0 |
 
-没有对象存储端点时，那两个用例按 `skipif` 跳过而不是假装通过。
+没有对象存储端点时，对象存储相关用例按 `skipif` 跳过而不是假装通过。
 
 一次运行产出 `evidence/report.html`、`evidence/junit.xml`、`evidence/stages.jsonl`
 与六张页面截图，报告与截图的副本放在 `docs/checks/`，逐步记录见 `docs/CHECKS.md`。
 
-整栈编排的真实执行在 CI（GitHub Actions，ubuntu 运行器）。第 16 次运行
-（`47684090175`，HEAD `23d0139`）结论成功，作业 132 秒、整次运行 135 秒，分步：
-镜像构建 92 秒、起整栈 16 秒、建专用库 0 秒、迁移 2 秒、整套用例 8 秒（`43 passed in 4.63s`，
-阶段记录 5.99 秒）、套件卡口 1 秒、编排卡口 2 秒、上传报告 1 秒、收栈 1 秒，堆栈总耗时 119 秒。
-其前第 11 次运行（`47677807268`）同样成功：作业 135 秒、整次 140 秒、套件 6.25 秒
-（`34 passed in 4.79s`）、堆栈 122 秒——当时套件还是 34 个用例，差异全在镜像构建（92 秒对 94 秒），
-套件本身都在 10 秒内。
+整栈编排的真实执行在 CI（GitHub Actions，ubuntu 运行器）。第 18 次运行
+（`47689533972`，HEAD `ecd5737`）结论成功，作业 159 秒、整次运行 161 秒，分步：
+镜像构建 115 秒、起整栈 20 秒、建专用库 0 秒、迁移 3 秒、整套用例 10 秒（`43 passed in 6.82s`，
+阶段记录 8.83 秒）、套件卡口 2 秒、编排卡口 2 秒、上传报告 1 秒、收栈 1 秒，堆栈总耗时 151 秒。
+起栈一步带 `--wait`，九个容器（含被测应用）全部 Healthy 才继续；该次运行的日志里没有
+`ModuleNotFoundError`、没有 traceback、没有容器重启记录。用例数在下一轮加到 45 后会再跑一次，
+数字以那次为准。
 
 工作流有两道卡口、共用 15 分钟判据：`budget --limit 900` 判整套测试本身（与上面第二行同源），
 `stack-budget --limit 900` 判整条编排——镜像构建、起栈、迁移、套件、收栈，墙钟由工作流首尾

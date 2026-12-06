@@ -40,6 +40,7 @@ services:
     environment:
       S3_STUB_ROOT: /srv/s3
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-testaccess}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-testsecret}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://s3-store-stub:9000/healthz', timeout=3).status == 200 else 1)"]
       interval: 3s

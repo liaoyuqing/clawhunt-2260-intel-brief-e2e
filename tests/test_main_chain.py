@@ -92,6 +92,34 @@ def test_export_requires_approval(api, stub_stack):
     assert response.json()["detail"]["code"] == "brief_not_approved"
 
 
+def test_a_source_with_no_fetchable_path_yields_no_items(api, stub_stack):
+    """A source that brings nothing back must not look like a queued item."""
+    source = api.create_source("Fictional wire with nothing allowed", stub_stack["site"], ["/internal/handbook"])
+    assert source["id"]
+    report = api.crawl()
+    assert report["sources"] == 1
+    assert report["report"][0]["queued"] == 0
+    assert api.items("pending_review") == []
+
+
+def test_more_than_two_items_all_reach_the_draft(api, stub_stack):
+    """The draft is not capped at the two paths the main chain walks."""
+    api.create_source(
+        "Fictional wire with three allowed paths",
+        stub_stack["site"],
+        ["/news/regional-logistics-hub", "/news/cross-border-payments", "/news/precision-parts-cluster"],
+    )
+    report = api.crawl()
+    assert report["report"][0]["queued"] == 3
+    pending = api.items("pending_review")
+    assert len(pending) == 3
+    for row in pending:
+        api.review_and_approve(row["id"])
+    brief = api.weekly_brief()
+    assert brief["items"] == 3
+    assert len(api.brief_detail(brief["brief_id"])["items"]) == 3
+
+
 def test_reminder_is_grouped_per_manager(api, stub_stack):
     source = api.create_source("Fictional wire three", stub_stack["site"], ["/news/precision-parts-cluster"])
     api.crawl()

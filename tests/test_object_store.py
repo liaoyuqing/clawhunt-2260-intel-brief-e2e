@@ -37,22 +37,37 @@ def test_export_is_written_to_the_object_store(api, stub_stack):
 
 
 @pytest.mark.skipif(not _endpoint(), reason="no object store endpoint configured")
-def test_the_object_store_refuses_a_caller_without_its_access_key():
-    """The stub is not an open bucket: a caller on the same network gets a refusal."""
+def test_the_object_store_refuses_an_unsigned_or_wrongly_signed_caller():
+    """The stub verifies the signature, so an unsigned call is a refusal, not a write."""
     import httpx
 
     base = _endpoint().rstrip("/")
-    anonymous = httpx.request("PUT", base + "/intel-brief/checks/anonymous.txt", content=b"nope", timeout=10)
+    url = base + "/intel-brief/checks/anonymous.txt"
+    anonymous = httpx.request("PUT", url, content=b"nope", timeout=10)
     assert anonymous.status_code == 403
     assert anonymous.json()["__type"] == "AccessDenied"
-    wrong = httpx.request(
+    forged_key = httpx.request(
         "PUT",
-        base + "/intel-brief/checks/anonymous.txt",
+        url,
         content=b"nope",
         headers={"x-amz-access-key": "not-the-key"},
         timeout=10,
     )
-    assert wrong.status_code == 403
+    assert forged_key.status_code == 403
+
+    # A request signed with the wrong secret has to fail on the signature itself,
+    # which is exactly the check a static access key cannot make.
+    from app.services.storage import S3Storage
+
+    with pytest.raises(Exception) as refused:
+        liar = S3Storage(
+            _endpoint(),
+            os.environ.get("E2E_S3_BUCKET", "intel-brief"),
+            os.environ.get("E2E_S3_ACCESS_KEY", ""),
+            "wrong-secret-for-the-signature-check",
+        )
+        liar.put("checks/signed-with-the-wrong-secret.txt", b"nope")
+    assert "403" in str(refused.value) or "Signature" in str(refused.value)
 
 
 @pytest.mark.skipif(not _endpoint(), reason="no object store endpoint configured")
