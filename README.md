@@ -157,14 +157,14 @@ docker compose run --rm e2e-tests python -m pytest tests/test_anomaly_chains.py 
 
 ## 8. 测试覆盖与实测
 
-42 个用例。交付时在本机（Windows、Python 3.11.9、真实 PostgreSQL 16、对象存储桩以同
+43 个用例。交付时在本机（Windows、Python 3.11.9、真实 PostgreSQL 16、对象存储桩以同
 一份代码起在本地端口，其余四个桩以进程内方式起）实测三个阶段：
 
 | 阶段 | 命令 | 实测 | 退出码 |
 | --- | --- | --- | --- |
-| 迁移建表 | `python scripts/e2e_stages.py schema` | 2.73 秒 | 0 |
-| 整套测试 | `python scripts/e2e_stages.py suite` | 85.28 秒（`42 passed in 79.90s`） | 0 |
-| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 85.28 秒，未超 900 | 0 |
+| 迁移建表 | `python scripts/e2e_stages.py schema` | 1.85 秒 | 0 |
+| 整套测试 | `python scripts/e2e_stages.py suite` | 87.09 秒（`43 passed in 81.92s`） | 0 |
+| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 87.09 秒，未超 900 | 0 |
 
 没有对象存储端点时，那两个用例按 `skipif` 跳过而不是假装通过。
 

@@ -37,6 +37,25 @@ def test_export_is_written_to_the_object_store(api, stub_stack):
 
 
 @pytest.mark.skipif(not _endpoint(), reason="no object store endpoint configured")
+def test_the_object_store_refuses_a_caller_without_its_access_key():
+    """The stub is not an open bucket: a caller on the same network gets a refusal."""
+    import httpx
+
+    base = _endpoint().rstrip("/")
+    anonymous = httpx.request("PUT", base + "/intel-brief/checks/anonymous.txt", content=b"nope", timeout=10)
+    assert anonymous.status_code == 403
+    assert anonymous.json()["__type"] == "AccessDenied"
+    wrong = httpx.request(
+        "PUT",
+        base + "/intel-brief/checks/anonymous.txt",
+        content=b"nope",
+        headers={"x-amz-access-key": "not-the-key"},
+        timeout=10,
+    )
+    assert wrong.status_code == 403
+
+
+@pytest.mark.skipif(not _endpoint(), reason="no object store endpoint configured")
 def test_published_exports_come_back_from_the_object_store(api, stub_stack):
     """The export listing is read through the same backend the app writes to."""
     source = api.create_source("Fictional wire for the stored brief", stub_stack["site"], ["/news/cross-border-payments"])
