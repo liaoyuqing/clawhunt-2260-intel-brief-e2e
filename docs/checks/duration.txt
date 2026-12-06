@@ -1,1 +1,1 @@
-suite elapsed seconds: 90.69
+suite elapsed seconds: 6.38

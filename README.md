@@ -179,21 +179,21 @@ secret key 现场重算，签名不符、密钥不符或没有签名一律 403�
 
 | 阶段 | 命令 | 实测 | 退出码 |
 | --- | --- | --- | --- |
-| 迁移建表 | `python scripts/e2e_stages.py schema` | 1.54 秒 | 0 |
-| 整套测试 | `python scripts/e2e_stages.py suite` | 80.56 秒（`47 passed, 3 skipped in 76.70s`） | 0 |
-| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 80.56 秒，未超 900 | 0 |
+| 迁移建表 | `python scripts/e2e_stages.py schema` | 1.63 秒 | 0 |
+| 整套测试 | `python scripts/e2e_stages.py suite` | 80.58 秒（`47 passed, 3 skipped in 76.70s`） | 0 |
+| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 80.58 秒，未超 900 | 0 |
 
 本机没有对象存储端点，三条对象存储用例按 `skipif` 跳过而不是假装通过；同一份用例在编排里
-（栈内 S3 兼容桩在场）全部执行，所以 CI 那边是 49 个实跑、0 跳过——差的就是这三条。
+（栈内 S3 兼容桩在场）全部执行，所以 CI 那边是 50 个实跑、0 跳过——差的就是这三条。
 
 一次运行产出 `evidence/report.html`、`evidence/junit.xml`、`evidence/stages.jsonl`
 与六张页面截图，报告与截图的副本放在 `docs/checks/`，逐步记录见 `docs/CHECKS.md`。
 
-整栈编排的真实执行在 CI（GitHub Actions，ubuntu 运行器）。第 32 次运行
-（`47707987061`，HEAD `f00b6d0`）结论成功，作业 159 秒、整次运行 163 秒，分步：
-临时铸造运行期密钥 0 秒、镜像构建 116 秒、起整栈 20 秒、建专用库 0 秒、迁移 3 秒、
-整套用例 10 秒（`49 passed in 6.63s`，阶段记录 8.51 秒）、套件卡口 2 秒、编排卡口 2 秒、
-上传报告 1 秒、收栈 2 秒，堆栈总耗时 151 秒。
+整栈编排的真实执行在 CI（GitHub Actions，ubuntu 运行器）。第 34 次运行
+（`47709764775`，HEAD `15834d1`）结论成功，作业 140 秒、整次运行 144 秒，分步：
+临时铸造运行期密钥 0 秒、镜像构建 95 秒、起整栈 24 秒、建专用库 0 秒、迁移 2 秒、
+整套用例 8 秒（`50 passed in 4.67s`，阶段记录 6.38 秒）、套件卡口 1 秒、编排卡口 2 秒、
+上传报告 1 秒、收栈 1 秒，堆栈总耗时 130 秒。
 起栈一步带 `--wait`，九个容器（含被测应用）全部 Healthy 才继续；该次运行的日志里没有
 `ModuleNotFoundError`、没有 traceback、没有容器重启记录。
 
