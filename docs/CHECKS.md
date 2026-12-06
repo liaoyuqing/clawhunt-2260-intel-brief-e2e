@@ -22,7 +22,7 @@ CI，两侧分开写、不互相顶替：下面第 2 至第 4 节是本机实跑
 ```
 python scripts/e2e_stages.py schema
 SCHEMA_EXIT=0
-{"stage": "schema", "elapsed_seconds": 1.37, "exit_code": 0}
+{"stage": "schema", "elapsed_seconds": 2.42, "exit_code": 0}
 ```
 
 迁移执行后库内的表：
@@ -36,9 +36,9 @@ daily_reminder, fetch_attempt, intel_item, item_review, source_site
 
 ```
 python scripts/e2e_stages.py suite
-33 passed in 77.98s (0:01:17)
+33 passed in 94.77s (0:01:35)
 SUITE_EXIT=0
-{"stage": "suite", "elapsed_seconds": 81.41, "exit_code": 0}
+{"stage": "suite", "elapsed_seconds": 102.38, "exit_code": 0}
 ```
 
 对象存储两个用例这次是真跑，不是跳过：导出文件经过 boto3 路径式寻址写进对象存储，
@@ -48,11 +48,11 @@ SUITE_EXIT=0
 
 ```
 python scripts/e2e_stages.py budget --limit 900
-suite elapsed seconds: 81.41 (budget 900) -> ok
+suite elapsed seconds: 102.38 (budget 900) -> ok
 BUDGET_EXIT=0
 ```
 
-三个阶段的墙钟总耗时约 84 秒，其中整套测试 81.41 秒，离 900 秒的上限有一个数量级的余量。
+三个阶段的墙钟总耗时约 106 秒，其中整套测试 102.38 秒，离 900 秒的上限有一个数量级的余量。
 
 ## 5. 用例分布
 

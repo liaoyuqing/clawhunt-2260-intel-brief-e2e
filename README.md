@@ -134,9 +134,9 @@ python -m pytest tests -q --html=evidence/report.html --self-contained-html
 
 | 阶段 | 命令 | 实测 | 退出码 |
 | --- | --- | --- | --- |
-| 迁移建表 | `python scripts/e2e_stages.py schema` | 1.37 秒 | 0 |
-| 整套测试 | `python scripts/e2e_stages.py suite` | 81.41 秒（`33 passed in 77.98s`） | 0 |
-| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 81.41 秒，未超 900 | 0 |
+| 迁移建表 | `python scripts/e2e_stages.py schema` | 2.42 秒 | 0 |
+| 整套测试 | `python scripts/e2e_stages.py suite` | 102.38 秒（`33 passed in 94.77s`） | 0 |
+| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 102.38 秒，未超 900 | 0 |
 
 没有对象存储端点时，那两个用例按 `skipif` 跳过而不是假装通过。
 
