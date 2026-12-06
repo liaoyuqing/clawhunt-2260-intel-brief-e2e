@@ -129,22 +129,27 @@ python -m pytest tests -q --html=evidence/report.html --self-contained-html
 
 ## 8. 测试覆盖与实测
 
-31 个用例通过、2 个对象存储用例在本机跳过（本机没有容器运行时，没有可连的对象
-存储端点，用例按 skipif 跳过而不是假装通过）。交付时在本机（Windows、Python 3.11.9、
-真实的 PostgreSQL 16，四个桩以进程内方式起在同一台机器）实测三个阶段：
+33 个用例。交付时在本机（Windows、Python 3.11.9、真实 PostgreSQL 16、对象存储桩以同
+一份代码起在本地端口，其余四个桩以进程内方式起）实测三个阶段：
 
 | 阶段 | 命令 | 实测 | 退出码 |
 | --- | --- | --- | --- |
-| 迁移建表 | `python scripts/e2e_stages.py schema` | 1.35 秒 | 0 |
-| 整套测试 | `python scripts/e2e_stages.py suite` | 72.52 秒 | 0 |
-| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 72.52 秒，未超 900 | 0 |
+| 迁移建表 | `python scripts/e2e_stages.py schema` | 1.37 秒 | 0 |
+| 整套测试 | `python scripts/e2e_stages.py suite` | 81.41 秒（`33 passed in 77.98s`） | 0 |
+| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 81.41 秒，未超 900 | 0 |
+
+没有对象存储端点时，那两个用例按 `skipif` 跳过而不是假装通过。
 
 一次运行产出 `evidence/report.html`、`evidence/junit.xml`、`evidence/stages.jsonl`
 与六张页面截图，报告与截图的副本放在 `docs/checks/`，逐步记录见 `docs/CHECKS.md`。
 
-本机没有容器运行时，因此 `docker compose build` 与起栈这几个步骤没有在本机执行；
-CI 侧的镜像构建与起栈时间也未实测，故不在此处虚构数字。工作流把卡口放在整套测试
-本身（`budget --limit 900`），与上面第二行是同一个判据。
+整栈编排的真实执行在 CI（GitHub Actions，ubuntu 运行器）。第 6 次运行
+（`47663412549`）结论成功，作业 155 秒、整次运行 159 秒，分步：镜像构建 116 秒、
+起整栈 20 秒、迁移 2 秒、整套用例 10 秒（`33 passed in 5.81s`，阶段记录 7.61 秒）、
+耗时卡口 2 秒、上传报告 1 秒、收栈 1 秒，堆栈总耗时 150 秒。
+
+工作流把卡口放在整套测试本身（`budget --limit 900`），与上面第二行是同一个判据；
+镜像构建时间不进门禁，因为它随运行器缓存波动，但整条链路的墙钟数字照上面一行如实给出。
 
 ## 9. 配置项
 
@@ -161,3 +166,7 @@ CI 侧的镜像构建与起栈时间也未实测，故不在此处虚构数字�
 - robots 按 RFC 9309 选择代理分组，最长路径优先，同长度 Allow 胜出
 - 出站请求逐跳校验：禁止回环、私网、链路本地与云元数据地址，只放行 80/443
 - 每次拦截都写一条审计行与一条结构化日志，断言同时校验状态码、日志与条目状态
+- 请求身份由 `X-Actor` 请求头注入，这是为了构造"主管审批自己核对的条目"这类越权
+  断言而做的受控替身，不是生产鉴权设计；真实部署必须换成正式认证与权限模型
+- 仓库里没有任何凭据：`.env` 被 `.gitignore` 忽略，`.env.example` 只有一次性测试栈
+  的本地值，CI 的口令与对象存储密钥来自工作流环境变量

@@ -85,5 +85,26 @@ BUDGET_EXIT=0
 跑迁移、跑套件、跑耗时卡口、上传报告、收栈。它把卡口放在整套测试本身
 （`budget --limit 900`），与本机第 3 节的判据一致。
 
-本机没有容器运行时，因此 `docker compose build` 与起整栈这两步没有在本机执行，
-镜像构建与起栈耗时也不在本文件给数字。CI 每次运行的结论与耗时以 Actions 运行页为准。
+Runs 5、6 均通过。第 6 次运行（`https://github.com/liaoyuqing/clawhunt-2260-intel-brief-e2e/actions/runs/47663412549`）记录：
+
+```
+STEP 5  build the images                          success  116s
+STEP 6  start the dependencies                    success   20s
+STEP 7  create the dedicated schema database      success    0s
+STEP 8  apply the migration                       success    2s
+STEP 9  run the end to end suite                  success   10s
+STEP 10 enforce the fifteen minute budget         success    2s
+STEP 11 record the wall clock total               success    0s
+STEP 12 upload the run report                     success    1s
+STEP 14 stop the stack                            success    1s
+33 passed in 5.81s
+suite elapsed seconds: 7.61 (budget 900) -> ok
+stack elapsed seconds: 150
+{"stage": "schema", "elapsed_seconds": 0.82, "exit_code": 0}
+{"stage": "suite", "elapsed_seconds": 7.61, "exit_code": 0}
+```
+
+作业 155 秒、整次运行 159 秒，都远低于 15 分钟；卡口判的仍是套件时间，
+因为镜像构建时间随运行器缓存波动，混进"测试耗时"会让判据飘。
+本机没有容器运行时，所以 `docker compose build` 与起整栈只在本机做过配置校验，
+真实执行在 CI，上面的分步耗时就是它的实测值。
