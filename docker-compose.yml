@@ -5,7 +5,7 @@ services:
     image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-intel}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env first}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD, see .env.example}
       POSTGRES_DB: ${POSTGRES_DB:-intel_brief}
     command:
       - postgres
@@ -19,7 +19,7 @@ services:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-intel} -d ${POSTGRES_DB:-intel_brief}"]
       interval: 3s
       timeout: 3s
-      retries: 30
+      retries: 40
 
   redis:
     image: redis:7-alpine
@@ -28,56 +28,75 @@ services:
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
       timeout: 3s
-      retries: 30
+      retries: 40
 
+  # The object store image moved off the default registry; the console port is
+  # disabled because nothing in this stack drives it.
   minio:
-    image: minio/minio:latest
-    command: ["server", "/data", "--console-address", ":9001"]
+    image: quay.io/minio/minio:latest
+    command: ["server", "/data"]
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 5s
-      timeout: 5s
-      retries: 30
+    # No healthcheck here on purpose: readiness is proven by the one-shot
+    # bucket step below, which retries until the store answers. That keeps the
+    # stack independent of which readiness tool the image happens to ship.
 
+  # Bucket creation runs here, with the application's own S3 client, so the
+  # stack does not depend on a second image registry being reachable.
   minio-init:
-    image: minio/mc:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["python", "scripts/init_bucket.py"]
     depends_on:
       minio:
-        condition: service_healthy
+        condition: service_started
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
-    entrypoint:
-      - /bin/sh
-      - -c
-      - |
-        mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"
-        mc mb --ignore-existing local/intel-brief
-        mc anonymous set download local/intel-brief
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_BUCKET: ${S3_BUCKET:-intel-brief}
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
 
   site-stub:
     build: .
     command: ["python", "scripts/serve_stub.py", "source_site", "8081"]
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://site-stub:8081/healthz"]
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://site-stub:8081/healthz', timeout=3).status == 200 else 1)"]
       interval: 3s
-      timeout: 3s
-      retries: 30
+      timeout: 5s
+      retries: 40
+      start_period: 5s
 
   model-gateway-stub:
     build: .
     command: ["python", "scripts/serve_stub.py", "model_gateway", "8082"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://model-gateway-stub:8082/healthz', timeout=3).status == 200 else 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 5s
 
   crm-stub:
     build: .
     command: ["python", "scripts/serve_stub.py", "crm", "8083"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://crm-stub:8083/healthz', timeout=3).status == 200 else 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 5s
 
   notifier-stub:
     build: .
     command: ["python", "scripts/serve_stub.py", "notifier", "8084"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://notifier-stub:8084/healthz', timeout=3).status == 200 else 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 5s
 
   app:
     build: .
@@ -90,13 +109,19 @@ services:
         condition: service_completed_successfully
       site-stub:
         condition: service_healthy
+      model-gateway-stub:
+        condition: service_healthy
+      crm-stub:
+        condition: service_healthy
+      notifier-stub:
+        condition: service_healthy
     environment:
       PORT: "8000"
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       REDIS_URL: redis://redis:6379/0
       STORAGE_BACKEND: s3
-      S3_ENDPOINT_URL: http://minio:9000
-      S3_BUCKET: intel-brief
+      S3_ENDPOINT: http://minio:9000
+      S3_BUCKET: ${S3_BUCKET:-intel-brief}
       S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
       S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
       SOURCE_SITE_BASE_URL: http://site-stub:8081
@@ -104,29 +129,40 @@ services:
       CRM_BASE_URL: http://crm-stub:8083
       NOTIFIER_BASE_URL: http://notifier-stub:8084
       LOG_DIR: /srv/logs
+      UI_STAFF_ID: staff.lin
+      UI_SUPERVISOR_ID: supervisor.zhou
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://app:8000/healthz', timeout=5).status == 200 else 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 10s
     ports:
       - "8000:8000"
 
+  # The suite drives the four stub services in process and talks to the real
+  # database. It runs in its own image so the browser and its system libraries
+  # never end up in the application image.
   e2e-tests:
-    build: .
-    profiles: ["test"]
+    build:
+      context: .
+      dockerfile: Dockerfile.e2e
     depends_on:
       db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      site-stub:
         condition: service_healthy
       app:
         condition: service_started
     environment:
       E2E_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
-      REDIS_URL: redis://redis:6379/0
-      SOURCE_SITE_BASE_URL: http://site-stub:8081
-      MODEL_GATEWAY_BASE_URL: http://model-gateway-stub:8082
-      CRM_BASE_URL: http://crm-stub:8083
-      NOTIFIER_BASE_URL: http://notifier-stub:8084
+      E2E_SCHEMA_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_STAGE_DB:-intel_brief_stage}
+      E2E_MIGRATION_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_STAGE_DB:-intel_brief_stage}
+      E2E_SUITE_BUDGET_SECONDS: ${E2E_SUITE_BUDGET_SECONDS:-900}
       E2E_SCREENSHOT_DIR: /srv/evidence/screenshots
+      APP_UNDER_TEST_URL: http://app:8000
+      E2E_S3_ENDPOINT: http://minio:9000
+      E2E_S3_BUCKET: ${S3_BUCKET:-intel-brief}
+      E2E_S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      E2E_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
     volumes:
       - ./evidence:/srv/evidence
     command:

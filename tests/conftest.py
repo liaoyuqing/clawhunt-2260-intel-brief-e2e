@@ -32,12 +32,19 @@ def settings(run_schema, stub_stack, tmp_path_factory):
     storage_dir = tmp_path_factory.mktemp("exports")
     alias_env = ",".join(f"{host}={addr[0]}:{addr[1]}" for host, addr in stub_stack["aliases"].items())
     os.environ["STUB_HOST_ALIASES"] = alias_env
+    # The orchestrated run points the export path at the object store; a local
+    # run without one keeps the directory backend.
+    backend = os.environ.get("E2E_STORAGE_BACKEND", "fs").strip().lower() or "fs"
     return Settings(
         database_url=scoped_url(run_schema["admin_url"], run_schema["name"]),
         redis_url=os.environ.get("E2E_REDIS_URL", ""),
         redis_key_prefix="intel2260",
-        storage_backend="fs",
+        storage_backend=backend,
         storage_dir=str(storage_dir),
+        s3_endpoint=os.environ.get("E2E_S3_ENDPOINT", ""),
+        s3_bucket=os.environ.get("E2E_S3_BUCKET", "intel-brief"),
+        s3_access_key=os.environ.get("E2E_S3_ACCESS_KEY", ""),
+        s3_secret_key=os.environ.get("E2E_S3_SECRET_KEY", ""),
         source_site_base_url=stub_stack["site"],
         model_gateway_base_url=stub_stack["model"],
         crm_base_url=stub_stack["crm"],
