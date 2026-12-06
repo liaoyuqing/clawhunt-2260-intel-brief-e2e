@@ -27,6 +27,11 @@ jobs:
       - name: record the wall clock start
         run: echo "STACK_START=$(date +%s)" >> "$GITHUB_ENV"
 
+      - name: prepare the evidence directory
+        run: |
+          mkdir -p evidence/screenshots
+          chmod -R 777 evidence
+
       - name: build the images
         run: docker compose build
 
@@ -54,8 +59,10 @@ jobs:
         if: always()
         run: |
           END=$(date +%s)
+          TOTAL=$((END - STACK_START))
+          echo "stack elapsed seconds: $TOTAL"
           mkdir -p evidence
-          echo "stack elapsed seconds: $((END - STACK_START))" | tee evidence/stack-duration.txt
+          echo "stack elapsed seconds: $TOTAL" > evidence/stack-duration.txt || true
           cat evidence/stages.jsonl || true
 
       - name: upload the run report

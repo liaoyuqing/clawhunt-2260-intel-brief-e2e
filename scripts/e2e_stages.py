@@ -21,7 +21,9 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-EVIDENCE = REPO / "evidence"
+# The evidence directory can be mounted from outside the checkout, which is what
+# the orchestrated run does so the run report survives the container.
+EVIDENCE = Path(os.environ.get("E2E_EVIDENCE_DIR") or (REPO / "evidence"))
 
 
 def _record(name: str, started_at: float, exit_code: int, extra: dict | None = None) -> dict:
@@ -83,7 +85,8 @@ def stage_budget(limit: int) -> int:
     records = []
     path = EVIDENCE / "stages.jsonl"
     if path.exists():
-        for line in path.read_text(encoding="utf-8").splitlines():
+        # utf-8-sig tolerates a reader or editor that prepended a byte order mark.
+        for line in path.read_text(encoding="utf-8-sig").splitlines():
             line = line.strip()
             if line:
                 records.append(json.loads(line))
