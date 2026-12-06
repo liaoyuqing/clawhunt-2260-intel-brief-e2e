@@ -119,6 +119,7 @@ services:
       LOG_DIR: /srv/logs
       UI_STAFF_ID: staff.lin
       UI_SUPERVISOR_ID: supervisor.zhou
+      ACTOR_TOKEN: ${ACTOR_TOKEN:-suite-scoped-token}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://app:8000/healthz', timeout=5).status == 200 else 1)"]
       interval: 5s
@@ -147,6 +148,7 @@ services:
       E2E_SCHEMA_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_STAGE_DB:-intel_brief_stage}
       E2E_MIGRATION_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_STAGE_DB:-intel_brief_stage}
       E2E_SUITE_BUDGET_SECONDS: ${E2E_SUITE_BUDGET_SECONDS:-900}
+      E2E_ACTOR_TOKEN: ${ACTOR_TOKEN:-suite-scoped-token}
       E2E_EVIDENCE_DIR: /srv/evidence
       E2E_SCREENSHOT_DIR: /srv/evidence/screenshots
       APP_UNDER_TEST_URL: http://app:8000

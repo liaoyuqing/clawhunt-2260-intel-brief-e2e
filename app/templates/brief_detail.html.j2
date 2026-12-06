@@ -6,6 +6,7 @@
 {% if brief.status in ('draft', 'pending_approval') %}
 <form method="post" action="/ui/briefs/{{ brief.id }}/approve" class="approve-form">
   <input type="hidden" name="actor_id" value="{{ supervisor_id }}">
+  <input type="hidden" name="actor_token" value="{{ actor_token }}">
   <button type="submit" class="approve-brief-btn">审批通过</button>
 </form>
 {% endif %}

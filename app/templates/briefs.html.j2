@@ -11,6 +11,7 @@
     <a href="/ui/briefs/{{ brief.id }}" class="brief-detail-link">查看条目</a>
     <form class="approve-form" method="post" action="/ui/briefs/{{ brief.id }}/approve">
       <input type="hidden" name="actor_id" value="{{ supervisor_id }}">
+      <input type="hidden" name="actor_token" value="{{ actor_token }}">
       <button type="submit" class="approve-brief-btn" {% if brief.status not in ('draft', 'pending_approval') %}disabled{% endif %}>审批通过</button>
     </form>
   </li>

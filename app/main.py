@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import secrets
 import time
 import uuid
 from pathlib import Path
@@ -78,9 +79,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             session.close()
 
     # ---------- auth ----------
-    def current_user(x_actor: str | None = Header(default=None), session: Session = Depends(db_session)) -> User:
+    def current_user(
+        x_actor: str | None = Header(default=None),
+        x_actor_token: str | None = Header(default=None),
+        session: Session = Depends(db_session),
+    ) -> User:
         if not x_actor:
             raise HTTPException(status_code=401, detail={"code": "unauthenticated", "message": "X-Actor header is required"})
+        # Header pair is a test double for a real session: the shared token is not a
+        # credential, it only stops an unrelated local process from claiming a role.
+        if settings.actor_token and not secrets.compare_digest(x_actor_token or "", settings.actor_token):
+            raise HTTPException(status_code=401, detail={"code": "actor_token_required", "message": "the suite token is required alongside X-Actor"})
         user = session.execute(select(User).where(User.login == x_actor)).scalars().first()
         if user is None or user.deleted_at is not None:
             raise HTTPException(status_code=401, detail={"code": "unknown_actor", "message": "actor is not provisioned"})
@@ -93,6 +102,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return user
 
         return dependency
+
+    def actor_from_form(form, default: str | None = None) -> str:
+        """Resolve the acting login for an HTML form, gated by the suite token."""
+        supplied = str(form.get("actor_token") or "")
+        if settings.actor_token and not secrets.compare_digest(supplied, settings.actor_token):
+            raise HTTPException(status_code=403, detail={"code": "actor_token_required", "message": "the form must carry the suite token"})
+        return str(form.get("actor_id") or default or settings.ui_staff_id)
 
     # ---------- request audit ----------
     @app.middleware("http")
@@ -450,12 +466,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/ui/sources/new", response_class=HTMLResponse)
     def page_source_new(request: Request):
-        return templates.TemplateResponse(request, "source_new.html.j2", {"staff_id": settings.ui_staff_id})
+        return templates.TemplateResponse(
+            request, "source_new.html.j2", {"staff_id": settings.ui_staff_id, "actor_token": settings.actor_token}
+        )
 
     @app.post("/ui/sources/new", response_class=HTMLResponse)
     async def page_source_create(request: Request, session: Session = Depends(db_session)):
         form = await request.form()
-        actor = str(form.get("actor_id") or settings.ui_staff_id)
+        actor = actor_from_form(form)
         user = session.execute(select(User).where(User.login == actor)).scalars().first()
         if user is None:
             return templates.TemplateResponse(request, "source_new.html.j2", {"staff_id": settings.ui_staff_id, "error": "actor not provisioned"}, status_code=400)
@@ -474,12 +492,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/ui/review", response_class=HTMLResponse)
     def page_review(request: Request, session: Session = Depends(db_session), status: str = c.ITEM_PENDING_REVIEW):
         rows = session.execute(select(Item).where(Item.status == status).order_by(Item.created_at)).scalars().all()
-        return templates.TemplateResponse(request, "review.html.j2", {"items": rows, "staff_id": settings.ui_staff_id, "status": status})
+        return templates.TemplateResponse(
+            request,
+            "review.html.j2",
+            {"items": rows, "staff_id": settings.ui_staff_id, "status": status, "actor_token": settings.actor_token},
+        )
 
     @app.post("/ui/review/{item_id}", response_class=HTMLResponse)
     async def page_review_submit(item_id: str, request: Request, session: Session = Depends(db_session)):
         form = await request.form()
-        actor = str(form.get("actor_id") or settings.ui_staff_id)
+        actor = actor_from_form(form)
         user = session.execute(select(User).where(User.login == actor)).scalars().first()
         item = session.get(Item, uuid.UUID(item_id))
         if user is None or item is None:
@@ -493,12 +515,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/ui/briefs", response_class=HTMLResponse)
     def page_briefs(request: Request, session: Session = Depends(db_session)):
         briefs = session.execute(select(Brief).order_by(Brief.created_at.desc())).scalars().all()
-        return templates.TemplateResponse(request, "briefs.html.j2", {"briefs": briefs, "supervisor_id": settings.ui_supervisor_id})
+        return templates.TemplateResponse(
+            request,
+            "briefs.html.j2",
+            {"briefs": briefs, "supervisor_id": settings.ui_supervisor_id, "actor_token": settings.actor_token},
+        )
 
     @app.post("/ui/briefs/{brief_id}/approve", response_class=HTMLResponse)
     async def page_brief_approve(brief_id: str, request: Request, session: Session = Depends(db_session)):
         form = await request.form()
-        actor = str(form.get("actor_id") or settings.ui_supervisor_id)
+        actor = actor_from_form(form, settings.ui_supervisor_id)
         user = session.execute(select(User).where(User.login == actor)).scalars().first()
         if user is None:
             raise HTTPException(status_code=400, detail={"code": "invalid_approver"})
@@ -513,7 +539,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail={"code": "brief_not_found"})
         rows = session.execute(select(BriefItem).where(BriefItem.brief_id == brief.id)).scalars().all()
         items = [session.get(Item, row.item_id) for row in rows]
-        return templates.TemplateResponse(request, "brief_detail.html.j2", {"brief": brief, "items": [i for i in items if i], "supervisor_id": settings.ui_supervisor_id})
+        return templates.TemplateResponse(
+            request,
+            "brief_detail.html.j2",
+            {
+                "brief": brief,
+                "items": [i for i in items if i],
+                "supervisor_id": settings.ui_supervisor_id,
+                "actor_token": settings.actor_token,
+            },
+        )
 
     return app
 

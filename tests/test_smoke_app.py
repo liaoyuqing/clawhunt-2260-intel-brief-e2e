@@ -24,6 +24,20 @@ def test_requests_require_an_actor(client):
     assert response.json()["detail"]["code"] == "unauthenticated"
 
 
+def test_identity_needs_the_suite_token(client, api):
+    """A bare X-Actor is not enough: the suite token gates both surface types."""
+    forged = client.post("/api/v1/sources", headers={"X-Actor": STAFF}, json={"name": "forged", "base_url": "http://site-stub.example"})
+    assert forged.status_code == 401
+    assert forged.json()["detail"]["code"] == "actor_token_required"
+
+    page = client.post(
+        "/ui/sources/new",
+        data={"actor_id": "supervisor.zhou", "name": "forged page", "base_url": "http://site-stub.example", "crawl_paths": "/news/"},
+    )
+    assert page.status_code == 403
+    assert page.json()["detail"]["code"] == "actor_token_required"
+
+
 def test_seed_is_idempotent(api):
     again = api.seed()
     assert again["created"] == []

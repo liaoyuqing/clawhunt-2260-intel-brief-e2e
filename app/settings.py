@@ -34,6 +34,7 @@ class Settings:
     log_dir: str = ""
     ui_staff_id: str = ""
     ui_supervisor_id: str = ""
+    actor_token: str = ""
     bind_host: str = ""
     bind_port: int = 8000
 
@@ -60,6 +61,7 @@ class Settings:
             log_dir=os.environ.get("LOG_DIR", ""),
             ui_staff_id=os.environ.get("UI_STAFF_ID", ""),
             ui_supervisor_id=os.environ.get("UI_SUPERVISOR_ID", ""),
+            actor_token=os.environ.get("ACTOR_TOKEN", ""),
             bind_host=os.environ.get("BIND_HOST", ""),
             bind_port=int(os.environ.get("BIND_PORT", "8000")),
         )

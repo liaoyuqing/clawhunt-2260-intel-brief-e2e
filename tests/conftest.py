@@ -54,6 +54,9 @@ def settings(run_schema, stub_stack, tmp_path_factory):
         log_dir=str(log_dir),
         ui_staff_id="staff.lin",
         ui_supervisor_id="supervisor.zhou",
+        # The suite port carries a shared token so another local process cannot
+        # claim a role by guessing a login name. It is a test double, not auth.
+        actor_token=os.environ.get("E2E_ACTOR_TOKEN", "suite-scoped-token"),
     )
 
 

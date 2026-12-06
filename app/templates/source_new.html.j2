@@ -5,6 +5,7 @@
 {% if error %}<p class="error" id="form-error" role="alert">{{ error }}</p>{% endif %}
 <form id="source-form" method="post" action="/ui/sources/new">
   <input type="hidden" name="actor_id" value="{{ staff_id }}">
+  <input type="hidden" name="actor_token" value="{{ actor_token }}">
   <label for="name">来源名称</label>
   <input id="name" name="name" required aria-label="来源名称">
   <label for="base_url">站点地址</label>

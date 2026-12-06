@@ -88,17 +88,37 @@ docker compose run --rm e2e-tests python -m pytest tests/test_anomaly_chains.py 
 
 ## 5. 无编排器时的本地跑法
 
-没有容器运行时也可以在本机跑：套件会自己起四个桩（来源站点、模型网关、CRM、通知）
-并映射到逻辑主机名，
-只需给出一个可写的 PostgreSQL 16 连接串。桩的套接字改写由 `STUB_HOST_ALIASES`
-完成，出站校验看到的仍是逻辑主机名，不因本地端口而放宽。
+没有容器运行时也可以在本机跑，套件自己把桩、schema 与被测应用都起在测试进程里。
+四步就够：
 
-```bash
-export E2E_DATABASE_URL="postgresql+psycopg://USER:PASSWORD@HOST:PORT/DBNAME"
-python -m pytest tests -q --html=evidence/report.html --self-contained-html
-```
+1. 准备一个可写的 PostgreSQL 16 库（任何一台上可连到的实例都行），导出连接串：
 
-未设置 `E2E_DATABASE_URL` 时，依赖数据库的用例会跳过而不是假装通过。
+   ```bash
+   export E2E_DATABASE_URL="postgresql+psycopg://USER:PASSWORD@HOST:PORT/DBNAME"
+   ```
+
+2. 想让导出走对象存储，再起一个 S3 兼容桩（不起也行，默认写本地目录）：
+
+   ```bash
+   python scripts/serve_stub.py s3_store 9001   # 需先 export S3_STUB_ROOT=<一个可写目录>
+   export E2E_STORAGE_BACKEND=s3 E2E_S3_ENDPOINT=http://<该主机>:9001
+   export E2E_S3_BUCKET=intel-brief E2E_S3_ACCESS_KEY=testaccess E2E_S3_SECRET_KEY=testsecret
+   ```
+
+3. 直接跑套件。`conftest.py` 会在会话开始时用 `uvicorn` 线程起四个桩
+   （来源站点、模型网关、CRM、通知）并写进 `STUB_HOST_ALIASES`，在库里建一个独立的
+   schema 并指向它，然后 `create_app()` 构造被测应用对象；页面用例再把这个应用对象用
+   `uvicorn` 起在一个空闲端口上，供 Chromium 访问。桩的套接字改写让出站校验看到的
+   仍是逻辑主机名，不因本地端口而放宽。
+
+   ```bash
+   python -m pytest tests -q --html=evidence/report.html --self-contained-html
+   ```
+
+4. 想连页面用例一起跑，先装一次浏览器：`python -m playwright install chromium`。
+
+未设置 `E2E_DATABASE_URL` 时，依赖数据库的用例会跳过而不是假装通过；
+对象存储端点没给时，那两个导出用例同样跳过。失败与跳过是两种结果，报告里分得清。
 
 ## 6. 桩服务说明
 
@@ -129,14 +149,14 @@ python -m pytest tests -q --html=evidence/report.html --self-contained-html
 
 ## 8. 测试覆盖与实测
 
-33 个用例。交付时在本机（Windows、Python 3.11.9、真实 PostgreSQL 16、对象存储桩以同
+34 个用例。交付时在本机（Windows、Python 3.11.9、真实 PostgreSQL 16、对象存储桩以同
 一份代码起在本地端口，其余四个桩以进程内方式起）实测三个阶段：
 
 | 阶段 | 命令 | 实测 | 退出码 |
 | --- | --- | --- | --- |
-| 迁移建表 | `python scripts/e2e_stages.py schema` | 2.42 秒 | 0 |
-| 整套测试 | `python scripts/e2e_stages.py suite` | 102.38 秒（`33 passed in 94.77s`） | 0 |
-| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 102.38 秒，未超 900 | 0 |
+| 迁移建表 | `python scripts/e2e_stages.py schema` | 2.97 秒 | 0 |
+| 整套测试 | `python scripts/e2e_stages.py suite` | 86.78 秒（`34 passed in 79.25s`） | 0 |
+| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 86.78 秒，未超 900 | 0 |
 
 没有对象存储端点时，那两个用例按 `skipif` 跳过而不是假装通过。
 
@@ -147,6 +167,8 @@ python -m pytest tests -q --html=evidence/report.html --self-contained-html
 （`47673899414`）结论成功，作业 140 秒、整次运行 143 秒，分步：镜像构建 106 秒、
 起整栈 13 秒、迁移 3 秒、整套用例 10 秒（`33 passed in 6.20s`，阶段记录 8.23 秒）、
 耗时卡口 2 秒、上传报告 1 秒、收栈 1 秒，堆栈总耗时 134 秒。
+第 9 次运行（`47674708936`，HEAD `eff6ccd`）同样成功：运行 152 秒、作业 148 秒、
+套件 8.15 秒（`33 passed in 6.42s`）、堆栈 140 秒。
 
 工作流把卡口放在整套测试本身（`budget --limit 900`），与上面第二行是同一个判据；
 镜像构建时间不进门禁，因为它随运行器缓存波动，但整条链路的墙钟数字照上面一行如实给出。
@@ -156,7 +178,8 @@ python -m pytest tests -q --html=evidence/report.html --self-contained-html
 全部来自环境变量：`DATABASE_URL`、`REDIS_URL`、`STORAGE_BACKEND`、`STORAGE_DIR`、
 `S3_ENDPOINT`、`S3_BUCKET`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、
 `SOURCE_SITE_BASE_URL`、`MODEL_GATEWAY_BASE_URL`、`CRM_BASE_URL`、`NOTIFIER_BASE_URL`、
-`SSRF_ALLOW_HOSTS`、`SSRF_DENY_HOSTS`、`LOG_DIR`、`UI_STAFF_ID`、`UI_SUPERVISOR_ID`。
+`SSRF_ALLOW_HOSTS`、`SSRF_DENY_HOSTS`、`LOG_DIR`、`UI_STAFF_ID`、`UI_SUPERVISOR_ID`、
+`ACTOR_TOKEN`（套件级请求身份令牌，留空则只校验 `X-Actor`，仅限本机调试）。
 仓库内不含任何密钥；部署时由运行环境注入。
 
 ## 10. 合规要点
@@ -166,7 +189,9 @@ python -m pytest tests -q --html=evidence/report.html --self-contained-html
 - robots 按 RFC 9309 选择代理分组，最长路径优先，同长度 Allow 胜出
 - 出站请求逐跳校验：禁止回环、私网、链路本地与云元数据地址，只放行 80/443
 - 每次拦截都写一条审计行与一条结构化日志，断言同时校验状态码、日志与条目状态
-- 请求身份由 `X-Actor` 请求头注入，这是为了构造"主管审批自己核对的条目"这类越权
-  断言而做的受控替身，不是生产鉴权设计；真实部署必须换成正式认证与权限模型
+- 请求身份由 `X-Actor` 加 `X-Actor-Token` 注入：token 是测试套件级的共享秘密，由
+  `ACTOR_TOKEN` 环境变量提供，缺 token 或 token 不符直接 401，页面表单同样要求它，
+  防止同机的无关进程靠猜登录名冒充角色。它仍只是构造"主管审批自己核对的条目"这类
+  越权断言的受控替身，不是生产鉴权设计；真实部署必须换成正式认证与权限模型
 - 仓库里没有任何凭据：`.env` 被 `.gitignore` 忽略，`.env.example` 只有一次性测试栈
   的本地值，CI 的口令与对象存储密钥来自工作流环境变量

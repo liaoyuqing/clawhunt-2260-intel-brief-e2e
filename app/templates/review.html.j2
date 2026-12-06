@@ -12,6 +12,7 @@
     <p class="item-origin"><a href="{{ item.origin_url }}" rel="noreferrer">原文链接</a></p>
     <form class="review-form" method="post" action="/ui/review/{{ item.id }}">
       <input type="hidden" name="actor_id" value="{{ staff_id }}">
+      <input type="hidden" name="actor_token" value="{{ actor_token }}">
       <label>核对意见<input name="note" class="note" value="信息准确，可进入审批"></label>
       <button type="submit" name="decision" value="approve" class="approve-btn">核对通过</button>
       <button type="submit" name="decision" value="reject" class="reject-btn">退回</button>

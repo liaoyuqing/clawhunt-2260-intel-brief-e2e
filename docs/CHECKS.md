@@ -22,7 +22,7 @@ CI，两侧分开写、不互相顶替：下面第 2 至第 4 节是本机实跑
 ```
 python scripts/e2e_stages.py schema
 SCHEMA_EXIT=0
-{"stage": "schema", "elapsed_seconds": 2.42, "exit_code": 0}
+{"stage": "schema", "elapsed_seconds": 2.97, "exit_code": 0}
 ```
 
 迁移执行后库内的表：
@@ -36,9 +36,9 @@ daily_reminder, fetch_attempt, intel_item, item_review, source_site
 
 ```
 python scripts/e2e_stages.py suite
-33 passed in 94.77s (0:01:35)
+34 passed in 79.25s (0:01:19)
 SUITE_EXIT=0
-{"stage": "suite", "elapsed_seconds": 102.38, "exit_code": 0}
+{"stage": "suite", "elapsed_seconds": 86.78, "exit_code": 0}
 ```
 
 对象存储两个用例这次是真跑，不是跳过：导出文件经过 boto3 路径式寻址写进对象存储，
@@ -48,11 +48,11 @@ SUITE_EXIT=0
 
 ```
 python scripts/e2e_stages.py budget --limit 900
-suite elapsed seconds: 102.38 (budget 900) -> ok
+suite elapsed seconds: 86.78 (budget 900) -> ok
 BUDGET_EXIT=0
 ```
 
-三个阶段的墙钟总耗时约 106 秒，其中整套测试 102.38 秒，离 900 秒的上限有一个数量级的余量。
+三个阶段的墙钟总耗时约 90 秒，其中整套测试 86.78 秒，离 900 秒的上限有一个数量级的余量。
 
 ## 5. 用例分布
 
@@ -64,10 +64,10 @@ BUDGET_EXIT=0
 | tests/test_pages_e2e.py | 3 | 页面建来源、页面逐条核对、页面审批简报 |
 | tests/test_object_store.py | 2 | 导出落对象存储、发布后从对象存储读回 |
 | tests/test_unit_policy.py | 12 | robots 分组选择与出站地址策略 |
-| tests/test_smoke_app.py | 5 | 健康检查、元信息、时钟注入等 |
+| tests/test_smoke_app.py | 6 | 健康检查、元信息、时钟注入、请求身份令牌 |
 | tests/test_schema_migration.py | 2 | 迁移建表与审计列齐备 |
 
-合计 33 个用例，全通过。
+合计 34 个用例，全通过。
 
 ## 6. 页面证据
 
@@ -85,7 +85,7 @@ BUDGET_EXIT=0
 跑迁移、跑套件、跑耗时卡口、上传报告、收栈。它把卡口放在整套测试本身
 （`budget --limit 900`），与本机第 3 节的判据一致。
 
-Runs 5 至 8 均通过。第 8 次运行（`https://github.com/liaoyuqing/clawhunt-2260-intel-brief-e2e/actions/runs/47673899414`）记录：
+第 5 至 9 次运行均通过（当时套件为 33 个用例）。第 8 次运行（`https://github.com/liaoyuqing/clawhunt-2260-intel-brief-e2e/actions/runs/47673899414`）记录：
 
 ```
 STEP 5  build the images                          success  106s
@@ -109,5 +109,9 @@ stack elapsed seconds: 134
 
 CI 侧 JUnit 里 33 条用例合计 6.096 秒，三个页面用例分别 1.372 / 0.478 / 0.398 秒，
 与上表的套件阶段一致。
+
+第 9 次运行（`47674708936`，HEAD `eff6ccd`）同样通过，用于交叉印证：
+运行 152 秒、作业 148 秒、套件 8.15 秒（`33 passed in 6.42s`）、
+`stack elapsed seconds: 140`、schema 0.88 秒。
 本机没有容器运行时，所以 `docker compose build` 与起整栈只在本机做过配置校验，
 真实执行在 CI，上面的分步耗时就是它的实测值。

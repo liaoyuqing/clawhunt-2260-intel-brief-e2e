@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 STAFF = "staff.lin"
@@ -10,18 +11,22 @@ MANAGER = "manager.wu"
 MANAGER_ALT = "manager.he"
 
 
+SUITE_TOKEN = os.environ.get("E2E_ACTOR_TOKEN", "suite-scoped-token")
+
+
 class Api:
     def __init__(self, client) -> None:
         self.client = client
 
     # ---------- plumbing ----------
+    def _headers(self, actor: str | None) -> dict:
+        return {"X-Actor": actor, "X-Actor-Token": SUITE_TOKEN} if actor else {}
+
     def get(self, path: str, actor: str | None = None, **kwargs):
-        headers = {"X-Actor": actor} if actor else {}
-        return self.client.get(path, headers=headers, **kwargs)
+        return self.client.get(path, headers=self._headers(actor), **kwargs)
 
     def post(self, path: str, actor: str | None = None, json: Any = None, **kwargs):
-        headers = {"X-Actor": actor} if actor else {}
-        return self.client.post(path, headers=headers, json=json, **kwargs)
+        return self.client.post(path, headers=self._headers(actor), json=json, **kwargs)
 
     # ---------- setup ----------
     def seed(self) -> dict:
