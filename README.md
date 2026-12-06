@@ -143,10 +143,10 @@ python -m pytest tests -q --html=evidence/report.html --self-contained-html
 一次运行产出 `evidence/report.html`、`evidence/junit.xml`、`evidence/stages.jsonl`
 与六张页面截图，报告与截图的副本放在 `docs/checks/`，逐步记录见 `docs/CHECKS.md`。
 
-整栈编排的真实执行在 CI（GitHub Actions，ubuntu 运行器）。第 6 次运行
-（`47663412549`）结论成功，作业 155 秒、整次运行 159 秒，分步：镜像构建 116 秒、
-起整栈 20 秒、迁移 2 秒、整套用例 10 秒（`33 passed in 5.81s`，阶段记录 7.61 秒）、
-耗时卡口 2 秒、上传报告 1 秒、收栈 1 秒，堆栈总耗时 150 秒。
+整栈编排的真实执行在 CI（GitHub Actions，ubuntu 运行器）。第 8 次运行
+（`47673899414`）结论成功，作业 140 秒、整次运行 143 秒，分步：镜像构建 106 秒、
+起整栈 13 秒、迁移 3 秒、整套用例 10 秒（`33 passed in 6.20s`，阶段记录 8.23 秒）、
+耗时卡口 2 秒、上传报告 1 秒、收栈 1 秒，堆栈总耗时 134 秒。
 
 工作流把卡口放在整套测试本身（`budget --limit 900`），与上面第二行是同一个判据；
 镜像构建时间不进门禁，因为它随运行器缓存波动，但整条链路的墙钟数字照上面一行如实给出。

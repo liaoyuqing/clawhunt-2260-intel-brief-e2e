@@ -85,26 +85,29 @@ BUDGET_EXIT=0
 跑迁移、跑套件、跑耗时卡口、上传报告、收栈。它把卡口放在整套测试本身
 （`budget --limit 900`），与本机第 3 节的判据一致。
 
-Runs 5、6 均通过。第 6 次运行（`https://github.com/liaoyuqing/clawhunt-2260-intel-brief-e2e/actions/runs/47663412549`）记录：
+Runs 5 至 8 均通过。第 8 次运行（`https://github.com/liaoyuqing/clawhunt-2260-intel-brief-e2e/actions/runs/47673899414`）记录：
 
 ```
-STEP 5  build the images                          success  116s
-STEP 6  start the dependencies                    success   20s
+STEP 5  build the images                          success  106s
+STEP 6  start the dependencies                    success   13s
 STEP 7  create the dedicated schema database      success    0s
-STEP 8  apply the migration                       success    2s
+STEP 8  apply the migration                       success    3s
 STEP 9  run the end to end suite                  success   10s
 STEP 10 enforce the fifteen minute budget         success    2s
 STEP 11 record the wall clock total               success    0s
 STEP 12 upload the run report                     success    1s
 STEP 14 stop the stack                            success    1s
-33 passed in 5.81s
-suite elapsed seconds: 7.61 (budget 900) -> ok
-stack elapsed seconds: 150
-{"stage": "schema", "elapsed_seconds": 0.82, "exit_code": 0}
-{"stage": "suite", "elapsed_seconds": 7.61, "exit_code": 0}
+33 passed in 6.20s
+suite elapsed seconds: 8.23 (budget 900) -> ok
+stack elapsed seconds: 134
+{"stage": "schema", "elapsed_seconds": 0.97, "exit_code": 0}
+{"stage": "suite", "elapsed_seconds": 8.23, "exit_code": 0}
 ```
 
-作业 155 秒、整次运行 159 秒，都远低于 15 分钟；卡口判的仍是套件时间，
+作业 140 秒、整次运行 143 秒，都远低于 15 分钟；卡口判的仍是套件时间，
 因为镜像构建时间随运行器缓存波动，混进"测试耗时"会让判据飘。
+
+CI 侧 JUnit 里 33 条用例合计 6.096 秒，三个页面用例分别 1.372 / 0.478 / 0.398 秒，
+与上表的套件阶段一致。
 本机没有容器运行时，所以 `docker compose build` 与起整栈只在本机做过配置校验，
 真实执行在 CI，上面的分步耗时就是它的实测值。
