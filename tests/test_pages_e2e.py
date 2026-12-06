@@ -1,8 +1,10 @@
-"""AC3: three browser flows driven by Playwright against the live server.
+"""AC3: three browser flows driven by Playwright.
 
-The server under test is the very same application object the API suite uses,
-started on a free port with the stub stack bound through the alias transport.
-Screenshots are written to the evidence directory for the run report.
+When APP_UNDER_TEST_URL is exported the flows drive the orchestrated stack: the
+very application image the compose file starts, reached over HTTP, crawling the
+site stub container. Without it the module starts the application object in this
+process on a free port, so a machine with no container runtime still gets the
+same three flows. Screenshots land in the evidence directory for the report.
 """
 
 from __future__ import annotations
@@ -11,27 +13,58 @@ import os
 import threading
 from pathlib import Path
 
+import httpx
 import pytest
 import uvicorn
 
 from app.net import free_port, loopback, wait_for
-from tests.helpers import STAFF, SUPERVISOR
+from tests.helpers import STAFF, SUPERVISOR, Api
 
 SCREENSHOTS = Path(os.environ.get("E2E_SCREENSHOT_DIR", Path(__file__).resolve().parents[1] / "evidence" / "screenshots"))
 
+# Set by the orchestrated run: the application container and the address the
+# site stub answers on inside the compose network. Both are empty locally.
+APP_UNDER_TEST_URL = os.environ.get("APP_UNDER_TEST_URL", "").strip()
+SITE_PUBLIC_URL = os.environ.get("STUB_SITE_PUBLIC_URL", "").strip()
+
 
 @pytest.fixture(scope="session")
-def live_server(app):
+def live_url(request):
+    """The base URL the browser drives: the container, or a local server."""
+    if APP_UNDER_TEST_URL:
+        yield APP_UNDER_TEST_URL
+        return
+    live = request.getfixturevalue("app")
     port = free_port()
-    config = uvicorn.Config(app, host=loopback(), port=port, log_level="warning", access_log=False)
+    config = uvicorn.Config(live, host=loopback(), port=port, log_level="warning", access_log=False)
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True, name="app-under-test")
     thread.start()
     if not wait_for(port, timeout=40):
         raise RuntimeError("application under test did not become ready")
-    yield f"http://{loopback()}:{port}"
-    server.should_exit = True
-    thread.join(timeout=15)
+    try:
+        yield f"http://{loopback()}:{port}"
+    finally:
+        server.should_exit = True
+        thread.join(timeout=15)
+
+
+@pytest.fixture(scope="session")
+def site_url(request):
+    """The source site address the application under test can reach."""
+    if SITE_PUBLIC_URL:
+        return SITE_PUBLIC_URL
+    return request.getfixturevalue("stub_stack")["site"]
+
+
+@pytest.fixture(scope="session")
+def live_api(live_url):
+    """HTTP client for the same application the browser is driving."""
+    client = httpx.Client(base_url=live_url, timeout=30.0)
+    api = Api(client)
+    api.seed()
+    yield api
+    client.close()
 
 
 @pytest.fixture(scope="session")
@@ -49,7 +82,7 @@ def browser():
 def page(browser):
     context = browser.new_context(viewport={"width": 1280, "height": 900}, locale="zh-CN")
     page = context.new_page()
-    page.set_default_timeout(15000)
+    page.set_default_timeout(20000)
     yield page
     context.close()
 
@@ -60,10 +93,15 @@ def shoot(page, name: str) -> str:
     return str(target)
 
 
-def test_page_create_source(live_server, page, api):
-    page.goto(f"{live_server}/ui/sources/new")
+def reviewed_row(page, item_id: str):
+    """The queue row for one item: the stack keeps data between cases."""
+    return page.locator(f'li.queue-row[data-item-id="{item_id}"]')
+
+
+def test_page_create_source(live_url, page, live_api, site_url):
+    page.goto(f"{live_url}/ui/sources/new")
     page.fill("#name", "Fictional metro business daily")
-    page.fill("#base_url", "http://site-stub.example")
+    page.fill("#base_url", site_url)
     page.fill("#crawl_paths", "/news/regional-logistics-hub,/news/cross-border-payments")
     page.click("#submit-source")
 
@@ -72,48 +110,66 @@ def test_page_create_source(live_server, page, api):
     assert page.inner_text("#created-paths") == "/news/regional-logistics-hub,/news/cross-border-payments"
     shoot(page, "01-source-created")
 
-    page.goto(f"{live_server}/")
-    page.wait_for_selector("[data-source-id]")
-    assert "Fictional metro business daily" in page.inner_text("main")
+    created = page.get_attribute("#created-panel", "data-source-id")
+    assert created
+    page.goto(f"{live_url}/")
+    page.wait_for_selector(f'li[data-source-id="{created}"]')
+    assert "Fictional metro business daily" in page.inner_text(f'li[data-source-id="{created}"]')
     shoot(page, "02-source-listed")
 
 
-def test_page_review_submission(live_server, page, api, stub_stack):
-    source = api.create_source("Fictional review wire", stub_stack["site"], ["/news/precision-parts-cluster"])
-    api.crawl()
+def test_page_review_submission(live_url, page, live_api, site_url):
+    source = live_api.create_source("Fictional review wire", site_url, ["/news/precision-parts-cluster"])
+    live_api.crawl()
+    mine = [row for row in live_api.items("pending_review") if row["source_id"] == source["id"]]
+    assert len(mine) == 1, mine
+    item = mine[0]
 
-    page.goto(f"{live_server}/ui/review")
-    page.wait_for_selector(".queue-row")
-    assert page.locator(".queue-row").count() == 1
-    assert "Precision parts cluster" in page.inner_text(".item-title")
+    page.goto(f"{live_url}/ui/review")
+    row = reviewed_row(page, item["id"])
+    row.wait_for()
+    assert "Precision parts cluster" in row.locator("h2.item-title").inner_text()
     shoot(page, "03-review-queue")
 
-    page.fill(".queue-row .note", "Numbers match the original note")
-    page.click(".queue-row .approve-btn")
+    row.locator(".note").fill("Numbers match the original note")
+    row.locator(".approve-btn").click()
     page.wait_for_selector("#review-result")
     assert page.inner_text("#review-actor") == STAFF
     assert page.inner_text("#review-item-status") == "reviewed"
     shoot(page, "04-review-submitted")
 
 
-def test_page_brief_approval(live_server, page, api, stub_stack):
-    api.create_source("Fictional brief wire", stub_stack["site"], ["/news/cross-border-payments"])
-    api.crawl()
-    item = api.items("pending_review")[0]
-    api.review_and_approve(item["id"])
-    api.weekly_brief()
+def test_page_brief_approval(live_url, page, live_api, site_url):
+    source = live_api.create_source("Fictional brief wire", site_url, ["/news/cross-border-payments"])
+    live_api.crawl()
+    mine = [row for row in live_api.items("pending_review") if row["source_id"] == source["id"]]
+    assert len(mine) == 1, mine
+    live_api.review_and_approve(mine[0]["id"])
 
-    page.goto(f"{live_server}/ui/briefs")
-    page.wait_for_selector(".brief-row")
-    assert page.inner_text(".brief-status").strip() == "draft"
+    brief = live_api.weekly_brief()
+    if brief["status"] != "draft":
+        # The stack keeps its data between cases, so a week already carries a
+        # finished brief: move the business clock on and draft the next one.
+        live_api.advance(days=7)
+        brief = live_api.weekly_brief()
+    assert brief["status"] == "draft", brief
+
+    page.goto(f"{live_url}/ui/briefs/{brief['brief_id']}")
+    page.wait_for_selector(".approve-brief-btn")
+    assert "Cross-border settlement pilot" in page.inner_text(".brief-items")
     shoot(page, "05-brief-pending")
 
-    page.click(".brief-row .approve-brief-btn")
+    page.click(".approve-brief-btn")
     page.wait_for_selector("#brief-approved")
     assert page.inner_text("#approved-status") == "approved"
-    assert page.inner_text("#approved-items") == "1"
+    assert int(page.inner_text("#approved-items")) >= 1
     shoot(page, "06-brief-approved")
 
-    page.goto(f"{live_server}/ui/briefs")
-    page.wait_for_selector(".brief-row")
-    assert page.inner_text(".brief-status").strip() == "approved"
+    page.goto(f"{live_url}/ui/briefs")
+    status = page.locator(f'li.brief-row[data-brief-id="{brief["brief_id"]}"] .brief-status')
+    status.wait_for()
+    assert status.inner_text().strip() == "approved"
+
+    detail = live_api.brief_detail(brief["brief_id"])
+    assert detail["status"] == "approved"
+    assert detail["approved_by"] == SUPERVISOR

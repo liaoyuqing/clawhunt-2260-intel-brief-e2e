@@ -53,8 +53,9 @@ class Api:
         return response.json()
 
     def items(self, status: str | None = None) -> list[dict]:
-        params = {"params": {"status": status}} if status else {}
-        response = self.get("/api/v1/items", **params)
+        # Flat query parameters: the in-process client and a remote server
+        # read the same filter the same way.
+        response = self.get("/api/v1/items", params={"status": status} if status else None)
         assert response.status_code == 200, response.text
         return response.json()["items"]
 
@@ -114,8 +115,7 @@ class Api:
 
     # ---------- evidence ----------
     def audit(self, event: str | None = None) -> list[dict]:
-        params = {"params": {"event": event}} if event else {}
-        response = self.get("/api/v1/audit", **params)
+        response = self.get("/api/v1/audit", params={"event": event} if event else None)
         assert response.status_code == 200, response.text
         return response.json()["items"]
 
@@ -125,7 +125,6 @@ class Api:
         return response.json()["items"]
 
     def log_events(self, name: str | None = None) -> list[dict]:
-        params = {"params": {"name": name}} if name else {}
-        response = self.get("/api/v1/logs/events", **params)
+        response = self.get("/api/v1/logs/events", params={"name": name} if name else None)
         assert response.status_code == 200, response.text
         return response.json()["items"]

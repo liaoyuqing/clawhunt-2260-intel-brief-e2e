@@ -71,8 +71,8 @@ python -m playwright install chromium
 # 1) 构建被测应用与测试镜像
 docker compose build
 
-# 2) 起依赖（数据库、缓存、对象存储、四个桩、被测应用）
-docker compose up -d db redis s3-store-stub site-stub model-gateway-stub crm-stub notifier-stub app
+# 2) 起依赖（数据库、缓存、对象存储、四个桩、被测应用）；--wait 让“每个容器都健康”成为硬断言
+docker compose up -d --wait --wait-timeout 240 db redis s3-store-stub site-stub model-gateway-stub crm-stub notifier-stub app
 
 # 3) 建一个专用库交给迁移，库里已有的版本表不会互相干扰
 docker compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
@@ -129,6 +129,8 @@ docker compose run --rm e2e-tests python -m pytest tests/test_anomaly_chains.py 
    schema 并指向它，然后 `create_app()` 构造被测应用对象；页面用例再把这个应用对象用
    `uvicorn` 起在一个空闲端口上，供 Chromium 访问。桩的套接字改写让出站校验看到的
    仍是逻辑主机名，不因本地端口而放宽。
+   想反过来让浏览器访问栈里那个被测应用，设 `APP_UNDER_TEST_URL` 与 `STUB_SITE_PUBLIC_URL`，
+   页面用例就不再自起服务、也不自起站点桩——编排里正是这么配的。
 
    ```bash
    python -m pytest tests -q --html=evidence/report.html --self-contained-html
@@ -143,7 +145,7 @@ docker compose run --rm e2e-tests python -m pytest tests/test_anomaly_chains.py 
 
 | 服务 | 逻辑端口 | 关键端点 | 作用 |
 | --- | --- | --- | --- |
-| 虚构来源站点 | 8081 | `/robots.txt`、`/news/*`、`/internal/*`、`/redirect-internal`、`/news/no-origin-page` | 提供合规页、被 robots 禁止的页、跳内网的 302、无原文链接的页 |
+| 虚构来源站点 | 80 | `/robots.txt`、`/news/*`、`/internal/*`、`/redirect-internal`、`/news/no-origin-page` | 提供合规页、被 robots 禁止的页、跳内网的 302、无原文链接的页 |
 | 模型网关 | 8082 | `/v1/summarise` | 确定性摘要与标签，`/v1/calls` 可查调用记录 |
 | CRM | 8083 | `/api/v1/members`、`/api/v1/account-managers` | 10 家虚构会员企业与两名会员经理 |
 | 站内通知 | 8084 | `POST /api/v1/notifications` | 按 `idempotency_key` 去重，可回查投递结果 |
@@ -176,9 +178,9 @@ secret key 现场重算，签名不符、密钥不符或没有签名一律 403�
 
 | 阶段 | 命令 | 实测 | 退出码 |
 | --- | --- | --- | --- |
-| 迁移建表 | `python scripts/e2e_stages.py schema` | 2.77 秒 | 0 |
-| 整套测试 | `python scripts/e2e_stages.py suite` | 122.68 秒（`49 passed in 109.15s`） | 0 |
-| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 122.68 秒，未超 900 | 0 |
+| 迁移建表 | `python scripts/e2e_stages.py schema` | 1.95 秒 | 0 |
+| 整套测试 | `python scripts/e2e_stages.py suite` | 89.11 秒（`49 passed in 84.95s`） | 0 |
+| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 89.11 秒，未超 900 | 0 |
 
 没有对象存储端点时，对象存储相关用例按 `skipif` 跳过而不是假装通过。
 

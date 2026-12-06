@@ -22,7 +22,7 @@ CI，两侧分开写、不互相顶替：下面第 2 至第 4 节是本机实跑
 ```
 python scripts/e2e_stages.py schema
 SCHEMA_EXIT=0
-{"stage": "schema", "elapsed_seconds": 2.77, "exit_code": 0}
+{"stage": "schema", "elapsed_seconds": 1.95, "exit_code": 0}
 ```
 
 迁移执行后库内的表：
@@ -36,9 +36,9 @@ daily_reminder, fetch_attempt, intel_item, item_review, source_site
 
 ```
 python scripts/e2e_stages.py suite
-49 passed in 109.15s (0:01:36)
+49 passed in 84.95s (0:01:24)
 SUITE_EXIT=0
-{"stage": "suite", "elapsed_seconds": 122.68, "exit_code": 0}
+{"stage": "suite", "elapsed_seconds": 89.11, "exit_code": 0}
 ```
 
 对象存储三个用例这次是真跑，不是跳过：导出文件经过 boto3 路径式寻址写进对象存储，
@@ -48,11 +48,11 @@ SUITE_EXIT=0
 
 ```
 python scripts/e2e_stages.py budget --limit 900
-suite elapsed seconds: 122.68 (budget 900) -> ok
+suite elapsed seconds: 89.11 (budget 900) -> ok
 BUDGET_EXIT=0
 ```
 
-三个阶段的墙钟总耗时约 128 秒，其中整套测试 122.68 秒，离 900 秒的上限仍有一个数量级的余量。
+三个阶段的墙钟总耗时约 93 秒，其中整套测试 89.11 秒，离 900 秒的上限仍有一个数量级的余量。
 
 编排卡口在本机也验过三种情形（给一个临时目录当证据目录）：
 
@@ -79,7 +79,7 @@ no stack duration record found                          MISSING_EXIT=2
 | tests/test_smoke_app.py | 9 | 健康检查、元信息、时钟注入、请求身份令牌、弱令牌启动即拒（空/过短/已知默认三类） |
 | tests/test_schema_migration.py | 2 | 迁移建表与审计列齐备 |
 
-合计 49 个用例，全通过（本机那次运行 109.15 秒，阶段记录 122.68 秒）。
+合计 49 个用例，全通过（本机那次运行 84.95 秒，阶段记录 89.11 秒）。
 令牌相关三条用例守的是"公开默认口令"这条：套件自己铸造每次运行的值，仓库里没有可用值，
 应用对空值、短于 16 字符、以及 `suite-scoped-token`/`changeme` 这类已知默认值启动即退出。
 
