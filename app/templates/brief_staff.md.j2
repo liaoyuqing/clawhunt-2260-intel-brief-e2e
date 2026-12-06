@@ -1,0 +1,19 @@
+# {{ brief.title }}
+
+- 简报编号: {{ brief.id }}
+- 周期起始: {{ brief.week_start.isoformat() }}
+- 状态: {{ brief.status }}
+- 版本: 员工版（含核对人、审批人与站内引用，仅限内部流转）
+- 生成时间: {{ generated_at }}
+- 条目数: {{ items|length }}
+
+{% for item in items %}
+## {{ loop.index }}. {{ item.title }}
+
+{{ item.summary }}
+
+- 原文链接: {{ item.origin_url }}
+- 标签: {{ item.tags|join(' / ') if item.tags else '无' }}
+- 核对人: {{ item.reviewer }}
+- 审批人: {{ item.approver }}
+{% endfor %}

@@ -1,0 +1,140 @@
+name: clawhunt-2260-e2e
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-intel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env first}
+      POSTGRES_DB: ${POSTGRES_DB:-intel_brief}
+    command:
+      - postgres
+      - -c
+      - fsync=off
+      - -c
+      - synchronous_commit=off
+      - -c
+      - full_page_writes=off
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-intel} -d ${POSTGRES_DB:-intel_brief}"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "no", "--save", ""]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  minio:
+    image: minio/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing local/intel-brief
+        mc anonymous set download local/intel-brief
+
+  site-stub:
+    build: .
+    command: ["python", "scripts/serve_stub.py", "source_site", "8081"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://site-stub:8081/healthz"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  model-gateway-stub:
+    build: .
+    command: ["python", "scripts/serve_stub.py", "model_gateway", "8082"]
+
+  crm-stub:
+    build: .
+    command: ["python", "scripts/serve_stub.py", "crm", "8083"]
+
+  notifier-stub:
+    build: .
+    command: ["python", "scripts/serve_stub.py", "notifier", "8084"]
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      site-stub:
+        condition: service_healthy
+    environment:
+      PORT: "8000"
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_BACKEND: s3
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_BUCKET: intel-brief
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      SOURCE_SITE_BASE_URL: http://site-stub:8081
+      MODEL_GATEWAY_BASE_URL: http://model-gateway-stub:8082
+      CRM_BASE_URL: http://crm-stub:8083
+      NOTIFIER_BASE_URL: http://notifier-stub:8084
+      LOG_DIR: /srv/logs
+    ports:
+      - "8000:8000"
+
+  e2e-tests:
+    build: .
+    profiles: ["test"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      site-stub:
+        condition: service_healthy
+      app:
+        condition: service_started
+    environment:
+      E2E_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379/0
+      SOURCE_SITE_BASE_URL: http://site-stub:8081
+      MODEL_GATEWAY_BASE_URL: http://model-gateway-stub:8082
+      CRM_BASE_URL: http://crm-stub:8083
+      NOTIFIER_BASE_URL: http://notifier-stub:8084
+      E2E_SCREENSHOT_DIR: /srv/evidence/screenshots
+    volumes:
+      - ./evidence:/srv/evidence
+    command:
+      - python
+      - -m
+      - pytest
+      - tests
+      - -q
+      - --html=/srv/evidence/report.html
+      - --self-contained-html
+      - --junitxml=/srv/evidence/junit.xml

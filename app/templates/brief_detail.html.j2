@@ -1,0 +1,17 @@
+{% extends "base.html.j2" %}
+{% block title %}简报详情{% endblock %}
+{% block content %}
+<h1>{{ brief.title }}</h1>
+<p class="brief-meta">周期 {{ brief.week_start.isoformat() }} · 状态 {{ brief.status }}</p>
+{% if brief.status in ('draft', 'pending_approval') %}
+<form method="post" action="/ui/briefs/{{ brief.id }}/approve" class="approve-form">
+  <input type="hidden" name="actor_id" value="{{ supervisor_id }}">
+  <button type="submit" class="approve-brief-btn">审批通过</button>
+</form>
+{% endif %}
+<ol class="brief-items">
+{% for item in items %}
+  <li data-item-id="{{ item.id }}"><strong>{{ item.title }}</strong><p>{{ item.summary }}</p></li>
+{% endfor %}
+</ol>
+{% endblock %}

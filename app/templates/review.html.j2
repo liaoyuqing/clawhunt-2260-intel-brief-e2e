@@ -1,0 +1,22 @@
+{% extends "base.html.j2" %}
+{% block title %}核对队列{% endblock %}
+{% block content %}
+<h1>待核对条目</h1>
+<p class="hint">筛选状态：<span id="review-status">{{ status }}</span> · 共 <span id="review-count">{{ items|length }}</span> 条</p>
+{% if not items %}<p id="empty-queue">当前没有待核对条目</p>{% endif %}
+<ul class="queue">
+{% for item in items %}
+  <li class="queue-row" data-item-id="{{ item.id }}" data-status="{{ item.status }}">
+    <h2 class="item-title">{{ item.title }}</h2>
+    <p class="item-summary">{{ item.summary }}</p>
+    <p class="item-origin"><a href="{{ item.origin_url }}" rel="noreferrer">原文链接</a></p>
+    <form class="review-form" method="post" action="/ui/review/{{ item.id }}">
+      <input type="hidden" name="actor_id" value="{{ staff_id }}">
+      <label>核对意见<input name="note" class="note" value="信息准确，可进入审批"></label>
+      <button type="submit" name="decision" value="approve" class="approve-btn">核对通过</button>
+      <button type="submit" name="decision" value="reject" class="reject-btn">退回</button>
+    </form>
+  </li>
+{% endfor %}
+</ul>
+{% endblock %}

@@ -1,0 +1,18 @@
+# {{ brief.title }}
+
+- 周期起始: {{ brief.week_start.isoformat() }}
+- 版本: 对外版（不含内部核对信息，可转发给会员企业）
+- 生成时间: {{ generated_at }}
+- 条目数: {{ items|length }}
+
+{% for item in items %}
+## {{ loop.index }}. {{ item.title }}
+
+{{ item.summary }}
+
+- 原文链接: {{ item.origin_url }}
+- 标签: {{ item.tags|join(' / ') if item.tags else '无' }}
+{% endfor %}
+
+------
+本简报由会员空间平台情报模块自动汇编，所列信息均来自公开来源，引用请以原文链接为准。

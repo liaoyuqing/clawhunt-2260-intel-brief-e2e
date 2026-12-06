@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}情报简报工作台{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">会员空间 · 情报简报工作台</a>
+    <nav>
+      <a href="/ui/sources/new" id="nav-source-new">新建来源</a>
+      <a href="/ui/review" id="nav-review">核对队列</a>
+      <a href="/ui/briefs" id="nav-briefs">简报审批</a>
+    </nav>
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="foot">虚构环境，仅用于端到端测试</footer>
+</body>
+</html>

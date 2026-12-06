@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>{{ brief.title }} · 对外版</title>
+</head>
+<body>
+  <h1>{{ brief.title }}</h1>
+  <ul class="meta">
+    <li>周期起始: {{ brief.week_start.isoformat() }}</li>
+    <li>版本: 对外版</li>
+    <li>生成时间: {{ generated_at }}</li>
+    <li>条目数: {{ items|length }}</li>
+  </ul>
+  <ol class="items">
+  {% for item in items %}
+    <li data-item-id="{{ item.id }}">
+      <h2>{{ item.title }}</h2>
+      <p>{{ item.summary }}</p>
+      <p class="source"><a href="{{ item.origin_url }}">原文链接</a></p>
+      <p class="tags">{{ item.tags|join(' / ') if item.tags else '无' }}</p>
+    </li>
+  {% endfor %}
+  </ol>
+  <p class="disclaimer">本简报由会员空间平台情报模块自动汇编，所列信息均来自公开来源，引用请以原文链接为准。</p>
+</body>
+</html>

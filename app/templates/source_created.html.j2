@@ -1,0 +1,15 @@
+{% extends "base.html.j2" %}
+{% block title %}来源已创建{% endblock %}
+{% block content %}
+<div id="created-panel" data-source-id="{{ source.id }}">
+  <h1>来源已创建</h1>
+  <p class="ok" id="created-message">来源 "{{ source.name }}" 已保存，正在等待调度抓取。</p>
+  <dl>
+    <dt>名称</dt><dd id="created-name">{{ source.name }}</dd>
+    <dt>站点</dt><dd id="created-url">{{ source.base_url }}</dd>
+    <dt>路径</dt><dd id="created-paths">{{ source.crawl_paths|join(',') }}</dd>
+    <dt>操作人</dt><dd id="created-actor">{{ actor_id }}</dd>
+  </dl>
+  <a href="/ui/review" id="goto-review">前往核对队列</a>
+</div>
+{% endblock %}

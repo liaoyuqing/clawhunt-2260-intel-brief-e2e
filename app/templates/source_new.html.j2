@@ -1,0 +1,16 @@
+{% extends "base.html.j2" %}
+{% block title %}新建来源{% endblock %}
+{% block content %}
+<h1>新建情报来源</h1>
+{% if error %}<p class="error" id="form-error" role="alert">{{ error }}</p>{% endif %}
+<form id="source-form" method="post" action="/ui/sources/new">
+  <input type="hidden" name="actor_id" value="{{ staff_id }}">
+  <label for="name">来源名称</label>
+  <input id="name" name="name" required aria-label="来源名称">
+  <label for="base_url">站点地址</label>
+  <input id="base_url" name="base_url" required>
+  <label for="crawl_paths">抓取路径（逗号分隔）</label>
+  <input id="crawl_paths" name="crawl_paths" value="/news/">
+  <button type="submit" id="submit-source">保存来源</button>
+</form>
+{% endblock %}

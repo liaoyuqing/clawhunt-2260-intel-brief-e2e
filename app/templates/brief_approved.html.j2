@@ -1,0 +1,14 @@
+{% extends "base.html.j2" %}
+{% block title %}简报已审批{% endblock %}
+{% block content %}
+<div id="brief-approved" data-brief-id="{{ result.brief_id }}" data-status="{{ result.status }}">
+  <h1>简报已审批通过</h1>
+  <p class="ok" id="approved-message">《{{ brief.title }}》已由 {{ actor_id }} 审批通过，条目数 {{ result['items'] }}。</p>
+  <dl>
+    <dt>简报编号</dt><dd id="approved-brief-id">{{ result.brief_id }}</dd>
+    <dt>状态</dt><dd id="approved-status">{{ result.status }}</dd>
+    <dt>条目数</dt><dd id="approved-items">{{ result['items'] }}</dd>
+  </dl>
+  <a href="/ui/briefs" id="back-to-briefs">返回简报列表</a>
+</div>
+{% endblock %}

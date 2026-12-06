@@ -1,0 +1,29 @@
+{% extends "base.html.j2" %}
+{% block content %}
+<h1>当前状态</h1>
+<p class="clock" data-clock="{{ clock.isoformat() }}">业务时间 {{ clock.strftime('%Y-%m-%d %H:%M') }}</p>
+<section>
+  <h2>来源（{{ sources|length }}）</h2>
+  <ul class="rows">
+  {% for s in sources %}
+    <li data-source-id="{{ s.id }}">{{ s.name }} · {{ s.base_url }} · {{ s.crawl_paths|join(', ') }}</li>
+  {% endfor %}
+  </ul>
+</section>
+<section>
+  <h2>条目（{{ items|length }}）</h2>
+  <ul class="rows">
+  {% for i in items %}
+    <li data-item-id="{{ i.id }}" data-status="{{ i.status }}">{{ i.title }} · {{ i.status }}</li>
+  {% endfor %}
+  </ul>
+</section>
+<section>
+  <h2>简报（{{ briefs|length }}）</h2>
+  <ul class="rows">
+  {% for b in briefs %}
+    <li data-brief-id="{{ b.id }}" data-status="{{ b.status }}">{{ b.title }} · {{ b.status }}</li>
+  {% endfor %}
+  </ul>
+</section>
+{% endblock %}

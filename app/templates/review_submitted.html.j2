@@ -1,0 +1,14 @@
+{% extends "base.html.j2" %}
+{% block title %}核对已提交{% endblock %}
+{% block content %}
+<div id="review-result" data-item-id="{{ result.item_id }}" data-status="{{ result.status }}">
+  <h1>核对已提交</h1>
+  <p class="ok" id="review-message">条目 "{{ item.title }}" 已提交核对，当前状态 {{ result.status }}。</p>
+  <dl>
+    <dt>核对人</dt><dd id="review-actor">{{ result.reviewer_id }}</dd>
+    <dt>条目状态</dt><dd id="review-item-status">{{ result.status }}</dd>
+    <dt>剩余待核对</dt><dd id="review-remaining">{{ remaining }}</dd>
+  </dl>
+  <a href="/ui/review" id="back-to-review">返回核对队列</a>
+</div>
+{% endblock %}

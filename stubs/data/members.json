@@ -1,0 +1,72 @@
+[
+  {
+    "id": "M-1001",
+    "name": "Riverside Textile Group",
+    "industry": "textiles",
+    "city": "Ningbo",
+    "tier": "gold"
+  },
+  {
+    "id": "M-1002",
+    "name": "Harbor Line Logistics",
+    "industry": "logistics",
+    "city": "Shanghai",
+    "tier": "platinum"
+  },
+  {
+    "id": "M-1003",
+    "name": "Bluepeak Instruments",
+    "industry": "precision parts",
+    "city": "Suzhou",
+    "tier": "gold"
+  },
+  {
+    "id": "M-1004",
+    "name": "Sunfield Agro Foods",
+    "industry": "food processing",
+    "city": "Qingdao",
+    "tier": "silver"
+  },
+  {
+    "id": "M-1005",
+    "name": "Nordwind Trading",
+    "industry": "trading",
+    "city": "Xiamen",
+    "tier": "gold"
+  },
+  {
+    "id": "M-1006",
+    "name": "Cedarwood Packaging",
+    "industry": "packaging",
+    "city": "Dongguan",
+    "tier": "silver"
+  },
+  {
+    "id": "M-1007",
+    "name": "Lumen Coatings",
+    "industry": "chemicals",
+    "city": "Changzhou",
+    "tier": "gold"
+  },
+  {
+    "id": "M-1008",
+    "name": "Tidalbay Marine Services",
+    "industry": "marine services",
+    "city": "Zhoushan",
+    "tier": "silver"
+  },
+  {
+    "id": "M-1009",
+    "name": "Fieldstone Machinery",
+    "industry": "machinery",
+    "city": "Wuxi",
+    "tier": "platinum"
+  },
+  {
+    "id": "M-1010",
+    "name": "Greengate Cold Chain",
+    "industry": "cold chain",
+    "city": "Tianjin",
+    "tier": "gold"
+  }
+]
