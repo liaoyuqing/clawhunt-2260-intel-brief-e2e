@@ -18,6 +18,7 @@ ITEM_DISCARDED_NO_ORIGIN = "discarded_no_origin"
 ITEM_EXPIRED_OFFLINE = "expired_offline"
 
 ATTEMPT_OK = "ok"
+ATTEMPT_REDIRECT = "redirect"
 ATTEMPT_BLOCKED_ROBOTS = "blocked_robots"
 ATTEMPT_BLOCKED_SSRF = "blocked_ssrf"
 ATTEMPT_DISCARDED_NO_ORIGIN = "discarded_no_origin"

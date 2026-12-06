@@ -22,7 +22,7 @@ CI，两侧分开写、不互相顶替：下面第 2 至第 4 节是本机实跑
 ```
 python scripts/e2e_stages.py schema
 SCHEMA_EXIT=0
-{"stage": "schema", "elapsed_seconds": 1.7, "exit_code": 0}
+{"stage": "schema", "elapsed_seconds": 1.84, "exit_code": 0}
 ```
 
 迁移执行后库内的表：
@@ -36,9 +36,9 @@ daily_reminder, fetch_attempt, intel_item, item_review, source_site
 
 ```
 python scripts/e2e_stages.py suite
-49 passed in 83.65s (0:01:23)
+49 passed in 85.22s (0:01:25)
 SUITE_EXIT=0
-{"stage": "suite", "elapsed_seconds": 87.96, "exit_code": 0}
+{"stage": "suite", "elapsed_seconds": 90.69, "exit_code": 0}
 ```
 
 对象存储三个用例这次是真跑，不是跳过：导出文件经过 boto3 路径式寻址写进对象存储，
@@ -48,11 +48,11 @@ SUITE_EXIT=0
 
 ```
 python scripts/e2e_stages.py budget --limit 900
-suite elapsed seconds: 87.96 (budget 900) -> ok
+suite elapsed seconds: 90.69 (budget 900) -> ok
 BUDGET_EXIT=0
 ```
 
-三个阶段的墙钟总耗时约 90 秒，其中整套测试 87.96 秒，离 900 秒的上限仍有一个数量级的余量。
+三个阶段的墙钟总耗时约 93 秒，其中整套测试 90.69 秒，离 900 秒的上限仍有一个数量级的余量。
 
 编排卡口在本机也验过三种情形（给一个临时目录当证据目录）：
 
@@ -79,7 +79,7 @@ no stack duration record found                          MISSING_EXIT=2
 | tests/test_smoke_app.py | 9 | 健康检查、元信息、时钟注入、请求身份令牌、弱令牌启动即拒（空/过短/已知默认三类） |
 | tests/test_schema_migration.py | 2 | 迁移建表与审计列齐备 |
 
-合计 49 个用例，全通过（本机那次运行 83.65 秒，阶段记录 87.96 秒）。
+合计 49 个用例，全通过（本机那次运行 85.22 秒，阶段记录 90.69 秒）。
 令牌相关三条用例守的是"公开默认口令"这条：套件自己铸造每次运行的值，仓库里没有可用值，
 应用对空值、短于 16 字符、以及 `suite-scoped-token`/`changeme` 这类已知默认值启动即退出。
 
@@ -100,37 +100,49 @@ no stack duration record found                          MISSING_EXIT=2
 `budget --limit 900` 判套件（与第 3 节同源），`stack-budget --limit 900` 判整条编排的墙钟，
 任一道超出即失败，所以起栈慢不会藏进套件跑得快里。
 
-第 5 至 26 次运行均通过。第 26 次运行（`https://github.com/liaoyuqing/clawhunt-2260-intel-brief-e2e/actions/runs/47700341416`，HEAD `867dfda`，49 个用例）记录：
+第 5 至 30 次运行均通过（第 28、29 次因浏览器把单段主机名的 http 导航升级成 TLS 而失败，
+修法见第 8 节）。第 30 次运行（`https://github.com/liaoyuqing/clawhunt-2260-intel-brief-e2e/actions/runs/47705429370`，HEAD `bc51b17`，49 个用例）记录：
 
 ```
 STEP 3  mint the run-scoped secrets               success    0s
-STEP 6  build the images                          success   93s
-STEP 7  start the dependencies                    success   25s
-STEP 8  create the dedicated schema database      success    0s
+STEP 6  build the images                          success  113s
+STEP 7  start the dependencies                    success   24s
+STEP 8  create the dedicated schema database      success    1s
 STEP 9  apply the migration                       success    2s
-STEP 10 run the end to end suite                  success    8s
+STEP 10 run the end to end suite                  success   10s
 STEP 11 enforce the budget on the suite           success    2s
 STEP 12 record the wall clock total               success    0s
-STEP 13 enforce the budget on the orchestration   success    1s
-STEP 14 upload the run report                     success    1s
+STEP 13 enforce the budget on the orchestration   success    2s
+STEP 14 upload the run report                     success    2s
 STEP 16 stop the stack                            success    1s
-49 passed in 5.09s
-suite elapsed seconds: 6.45 (budget 900) -> ok
-stack elapsed seconds: 130 (budget 900) -> ok
-{"stage": "schema", "elapsed_seconds": 0.58, "exit_code": 0}
-{"stage": "suite", "elapsed_seconds": 6.45, "exit_code": 0}
+49 passed in 6.32s
+suite elapsed seconds: 8.05 (budget 900) -> ok
+stack elapsed seconds: 152 (budget 900) -> ok
+{"stage": "schema", "elapsed_seconds": 0.71, "exit_code": 0}
+{"stage": "suite", "elapsed_seconds": 8.05, "exit_code": 0}
 ```
 
-作业 138 秒、整次运行 141 秒，都远低于 15 分钟；套件卡口 6.45 秒、编排卡口 130 秒，两道都过。
-编排卡口的判据是墙钟 130 秒对 900 秒，镜像构建 93 秒也被它兜住，不是被剔除。
+作业 162 秒、整次运行 166 秒，都远低于 15 分钟；套件卡口 8.05 秒、编排卡口 152 秒，两道都过。
+编排卡口的判据是墙钟 152 秒对 900 秒，镜像构建 113 秒也被它兜住，不是被剔除。
 起栈一步带 `--wait`，日志里九个容器（含被测应用）逐个报到 Healthy，没有 traceback、
 没有容器重启——套件能过不是因为它在进程内自起应用而绕开了编排。
 
-CI 侧 JUnit 里 49 条用例合计 5.01 秒，三个页面用例分别 0.927 / 0.264 / 0.299 秒，
+CI 侧 JUnit 里 49 条用例合计 6.21 秒，三个页面用例分别 0.800 / 0.420 / 0.522 秒，
 与上表的套件阶段一致。
 
-第 25 次运行（`47699529922`，HEAD `91c9c46`，49 个用例）同样通过，用作交叉印证：
-作业 158 秒、整次 161 秒、套件 7.56 秒（`49 passed in 5.86s`）、堆栈 148 秒。
-两次的差别主要在镜像构建耗时，说明耗时数字在不同构建间稳定。
+页面用例在这一版里访问的是编排里的应用容器本身（地址是带点的别名 `app.intelbrief`），
+不是进程内实例；第 28、29 次运行暴露了 Chromium 对单段主机名强制升级 HTTPS 的行为，
+正是靠这条别名修好的。
 本机没有容器运行时，所以 `docker compose build` 与起整栈只在本机做过配置校验，
 真实执行在 CI，上面的分步耗时就是它的实测值。
+
+## 8. 页面用例为什么走带点的别名
+
+第 28、29 次运行里 46 条接口用例全过，只有三个页面用例失败，报的是
+`net::ERR_SSL_PROTOCOL_ERROR`。用一段独立探针复现后确认：Chromium 会把指向
+单段主机名（compose 里的服务名 `app` 就是单段的）的 `http://` 导航升级成 TLS，
+而应用明文端口不认 TLS，于是握手失败。同一个服务器用点分地址或带点的主机名访问就正常。
+
+修法不是放宽用例，而是让浏览器换一个名字进同一个容器：`app` 服务在编排网络里多挂一个
+别名 `app.intelbrief`，`e2e-tests` 的 `APP_UNDER_TEST_URL` 用这个带点的名字，
+其余客户端照旧用短服务名。这样页面用例仍然驱动的是编排里那个应用容器，不是进程内实例。

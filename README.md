@@ -180,20 +180,20 @@ secret key 现场重算，签名不符、密钥不符或没有签名一律 403�
 
 | 阶段 | 命令 | 实测 | 退出码 |
 | --- | --- | --- | --- |
-| 迁移建表 | `python scripts/e2e_stages.py schema` | 1.7 秒 | 0 |
-| 整套测试 | `python scripts/e2e_stages.py suite` | 87.96 秒（`49 passed in 83.65s`） | 0 |
-| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 87.96 秒，未超 900 | 0 |
+| 迁移建表 | `python scripts/e2e_stages.py schema` | 1.84 秒 | 0 |
+| 整套测试 | `python scripts/e2e_stages.py suite` | 90.69 秒（`49 passed in 85.22s`） | 0 |
+| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 90.69 秒，未超 900 | 0 |
 
 没有对象存储端点时，对象存储相关用例按 `skipif` 跳过而不是假装通过。
 
 一次运行产出 `evidence/report.html`、`evidence/junit.xml`、`evidence/stages.jsonl`
 与六张页面截图，报告与截图的副本放在 `docs/checks/`，逐步记录见 `docs/CHECKS.md`。
 
-整栈编排的真实执行在 CI（GitHub Actions，ubuntu 运行器）。第 26 次运行
-（`47700341416`，HEAD `867dfda`）结论成功，作业 138 秒、整次运行 141 秒，分步：
-临时铸造运行期密钥 0 秒、镜像构建 93 秒、起整栈 25 秒、建专用库 0 秒、迁移 2 秒、
-整套用例 8 秒（`49 passed in 5.09s`，阶段记录 6.45 秒）、套件卡口 2 秒、编排卡口 1 秒、
-上传报告 1 秒、收栈 0 秒，堆栈总耗时 130 秒。
+整栈编排的真实执行在 CI（GitHub Actions，ubuntu 运行器）。第 30 次运行
+（`47705429370`，HEAD `bc51b17`）结论成功，作业 162 秒、整次运行 166 秒，分步：
+临时铸造运行期密钥 0 秒、镜像构建 113 秒、起整栈 24 秒、建专用库 1 秒、迁移 2 秒、
+整套用例 10 秒（`49 passed in 6.32s`，阶段记录 8.05 秒）、套件卡口 2 秒、编排卡口 2 秒、
+上传报告 2 秒、收栈 1 秒，堆栈总耗时 152 秒。
 起栈一步带 `--wait`，九个容器（含被测应用）全部 Healthy 才继续；该次运行的日志里没有
 `ModuleNotFoundError`、没有 traceback、没有容器重启记录。
 

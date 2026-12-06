@@ -85,18 +85,10 @@ class Pipeline:
             return {"path": path, "url": shown, "status": c.ATTEMPT_BLOCKED_ROBOTS, "http_status": None}
 
         result = self.crawler.fetch(url)
+        rows = self._record_hops(session, source, result, actor_id)
+        attempt = rows[-1]
         if not result.ok:
             blocked_shown = self.crawler.display_url(result.blocked_url) if result.blocked_url else ""
-            attempt = self._attempt(
-                session,
-                source,
-                blocked_shown or shown,
-                result.status,
-                result.http_status,
-                result.reason,
-                actor_id,
-                detail={"hops": [self.crawler.display_url(h) for h in result.hops], "blocked_url": blocked_shown},
-            )
             if result.status == c.ATTEMPT_BLOCKED_SSRF:
                 event(
                     c.AUDIT_SSRF_BLOCKED,
@@ -137,9 +129,9 @@ class Pipeline:
 
         parsed = parse_page(result.body)
         if not parsed["origin_url"]:
-            attempt = self._attempt(
-                session, source, shown, c.ATTEMPT_DISCARDED_NO_ORIGIN, result.http_status, "no_origin_url", actor_id
-            )
+            attempt.status = c.ATTEMPT_DISCARDED_NO_ORIGIN
+            attempt.reason = "no_origin_url"
+            session.add(attempt)
             event(
                 c.AUDIT_ITEM_DISCARDED,
                 actor_id=actor_id,
@@ -173,16 +165,8 @@ class Pipeline:
         item.summary = summary.get("summary", "")
         item.tags = summary.get("tags", [])
         item.cost_cents = int(summary.get("cost_cents", 0))
-        attempt = self._attempt(
-            session,
-            source,
-            shown,
-            c.ATTEMPT_OK,
-            result.http_status,
-            "",
-            actor_id,
-            detail={"item_id": str(item.id), "hops": [self.crawler.display_url(h) for h in result.hops]},
-        )
+        attempt.detail = {**(attempt.detail or {}), "item_id": str(item.id)}
+        session.add(attempt)
         self._audit(session, c.AUDIT_ITEM_QUEUED, actor_id, "item", str(item.id), {"url": shown, "source_id": str(source.id)})
         session.commit()
         return {
@@ -193,6 +177,42 @@ class Pipeline:
             "item_id": str(item.id),
             "attempt_id": str(attempt.id),
         }
+
+    def _record_hops(self, session, source, result, actor_id) -> list[FetchAttempt]:
+        """One attempt row per hop: the chain is evidence, not just its verdict.
+
+        A hop that answered with a redirect keeps that redirect code and moves
+        the chain on; the hop that carries the verdict keeps the verdict; a hop
+        refused before it was requested keeps no status at all, because nothing
+        was ever sent to it.
+        """
+        hops = result.hops or [result.final_url]
+        statuses = list(result.statuses)
+        shown = [self.crawler.display_url(hop) for hop in hops]
+        rows: list[FetchAttempt] = []
+        for index, hop in enumerate(hops):
+            last = index == len(hops) - 1
+            if last:
+                status = result.status
+                http_status = result.http_status
+                reason = result.reason
+            else:
+                status = c.ATTEMPT_REDIRECT
+                http_status = statuses[index] if index < len(statuses) else None
+                reason = "redirect"
+            rows.append(
+                self._attempt(
+                    session,
+                    source,
+                    self.crawler.display_url(hop),
+                    status,
+                    http_status,
+                    reason,
+                    actor_id,
+                    detail={"hop": index, "hops": shown},
+                )
+            )
+        return rows
 
     def _attempt(self, session, source, url, status, http_status, reason, actor_id, detail=None) -> FetchAttempt:
         attempt = FetchAttempt(

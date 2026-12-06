@@ -19,7 +19,6 @@ def test_robots_disallowed_path_is_never_fetched(api, stub_stack):
     assert probe["http_status"] is None
 
     report = api.crawl()
-    attempts = {row["url"].split("/")[-1]: row for row in api.attempts()}
     blocked = [row for row in api.attempts() if row["status"] == "blocked_robots"]
     assert len(blocked) == 1
     assert blocked[0]["reason"] == "disallowed_by_robots"
@@ -44,12 +43,21 @@ def test_redirect_into_internal_address_is_blocked_and_logged(api, stub_stack):
     api.crawl()
 
     attempts = api.attempts()
-    assert len(attempts) == 1
-    attempt = attempts[0]
-    assert attempt["status"] == "blocked_ssrf"
-    assert attempt["http_status"] == 302
-    assert "address" in attempt["reason"] or attempt["reason"] == "blocked_host_not_allowed"
-    assert attempt["url"] == f"http://{metadata_address()}/latest/meta-data/iam/security-credentials/"
+    assert len(attempts) == 2, attempts
+    hops = sorted(attempts, key=lambda row: row["detail"]["hop"])
+    assert [row["detail"]["hop"] for row in hops] == [0, 1]
+    answered, refused = hops
+
+    # The hop that answered kept its own redirect code and moved the chain on.
+    assert answered["status"] == "redirect"
+    assert answered["http_status"] == 302
+    assert answered["url"].endswith("/redirect-internal")
+
+    # The refused hop was never requested, so it carries no response at all.
+    assert refused["status"] == "blocked_ssrf"
+    assert refused["http_status"] is None
+    assert "address" in refused["reason"] or refused["reason"] == "blocked_host_not_allowed"
+    assert refused["url"] == f"http://{metadata_address()}/latest/meta-data/iam/security-credentials/"
     assert metadata_address() not in str(api.items())
     assert api.items() == []
 
@@ -58,11 +66,11 @@ def test_redirect_into_internal_address_is_blocked_and_logged(api, stub_stack):
     entry = security_log[-1]
     assert entry["detail"]["policy"] == "outbound-allowlist"
     assert entry["detail"]["blocked_url"].startswith(f"http://{metadata_address()}")
-    assert entry["detail"]["attempt_id"] == attempt["id"]
+    assert entry["detail"]["attempt_id"] == refused["id"]
     assert entry["subject_id"] == source["id"]
 
     audit = api.audit("ssrf_blocked")
-    assert audit and audit[-1]["detail"]["reason"] == attempt["reason"]
+    assert audit and audit[-1]["detail"]["reason"] == refused["reason"]
 
 
 def test_page_without_origin_link_is_discarded(api, stub_stack):
@@ -113,7 +121,6 @@ def test_supervisor_cannot_approve_an_item_they_reviewed(api, stub_stack):
     other = api.approve_item(item["id"], actor="supervisor.zhou")
     assert other.status_code == 403
 
-    # a different supervisor path is exercised by the role guard: only supervisors may approve
     staff_attempt = api.approve_item(item["id"], actor=STAFF)
     assert staff_attempt.status_code == 403
     assert staff_attempt.json()["detail"]["code"] == "role_forbidden"
