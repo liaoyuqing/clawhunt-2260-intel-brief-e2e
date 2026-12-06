@@ -36,13 +36,14 @@ daily_reminder, fetch_attempt, intel_item, item_review, source_site
 
 ```
 python scripts/e2e_stages.py suite
-49 passed in 85.22s (0:01:25)
+47 passed, 3 skipped in 76.70s (0:01:16)
 SUITE_EXIT=0
-{"stage": "suite", "elapsed_seconds": 90.69, "exit_code": 0}
+{"stage": "suite", "elapsed_seconds": 80.56, "exit_code": 0}
 ```
 
-对象存储三个用例这次是真跑，不是跳过：导出文件经过 boto3 路径式寻址写进对象存储，
-再从同一个后端读回来核对；无签名或被伪造密钥签名过的请求一律 403，也有一条用例守着。
+本机没有对象存储端点，三条对象存储用例这次按 `skipif` 跳过（报告里标 skipped，不是通过）；
+它们在编排里全跑：导出文件经过 boto3 路径式寻址写进对象存储，再从同一个后端读回来核对，
+无签名或被伪造密钥签名过的请求一律 403。所以本机是 47 通过 3 跳过，CI 是 49 通过 0 跳过。
 
 ## 4. 阶段三：耗时预算
 
@@ -76,10 +77,10 @@ no stack duration record found                          MISSING_EXIT=2
 | tests/test_object_store.py | 3 | 导出落对象存储、发布后从对象存储读回、无签名或密钥不符即拒 |
 | tests/test_unit_policy.py | 12 | robots 分组选择与出站地址策略 |
 | tests/test_budget_gate.py | 7 | 两道卡口本身：超预算拒、未记录也拒 |
-| tests/test_smoke_app.py | 9 | 健康检查、元信息、时钟注入、请求身份令牌、弱令牌启动即拒（空/过短/已知默认三类） |
+| tests/test_smoke_app.py | 10 | 健康检查、元信息、时钟注入、请求身份令牌、弱令牌启动即拒（空/过短/已知默认三类） |
 | tests/test_schema_migration.py | 2 | 迁移建表与审计列齐备 |
 
-合计 49 个用例，全通过（本机那次运行 85.22 秒，阶段记录 90.69 秒）。
+合计 50 个用例（本机 47 通过 3 跳过，共 76.70 秒，阶段记录 80.56 秒；跳过的是缺对象存储端点的那三条）。
 令牌相关三条用例守的是"公开默认口令"这条：套件自己铸造每次运行的值，仓库里没有可用值，
 应用对空值、短于 16 字符、以及 `suite-scoped-token`/`changeme` 这类已知默认值启动即退出。
 
@@ -100,34 +101,34 @@ no stack duration record found                          MISSING_EXIT=2
 `budget --limit 900` 判套件（与第 3 节同源），`stack-budget --limit 900` 判整条编排的墙钟，
 任一道超出即失败，所以起栈慢不会藏进套件跑得快里。
 
-第 5 至 31 次运行均通过（第 28、29 次因浏览器把单段主机名的 http 导航升级成 TLS 而失败，
-修法见第 8 节）。第 31 次运行（`https://github.com/liaoyuqing/clawhunt-2260-intel-brief-e2e/actions/runs/47707197065`，HEAD `e990869`，49 个用例）记录：
+第 5 至 32 次运行均通过（第 28、29 次因浏览器把单段主机名的 http 导航升级成 TLS 而失败，
+修法见第 8 节）。第 32 次运行（`https://github.com/liaoyuqing/clawhunt-2260-intel-brief-e2e/actions/runs/47707987061`，HEAD `f00b6d0`，49 个用例）记录：
 
 ```
 STEP 3  mint the run-scoped secrets               success    0s
-STEP 6  build the images                          success  119s
-STEP 7  start the dependencies                    success   26s
+STEP 6  build the images                          success  116s
+STEP 7  start the dependencies                    success   20s
 STEP 8  create the dedicated schema database      success    0s
 STEP 9  apply the migration                       success    3s
-STEP 10 run the end to end suite                  success    9s
+STEP 10 run the end to end suite                  success   10s
 STEP 11 enforce the budget on the suite           success    2s
 STEP 12 record the wall clock total               success    0s
-STEP 13 enforce the budget on the orchestration   success    1s
+STEP 13 enforce the budget on the orchestration   success    2s
 STEP 14 upload the run report                     success    1s
 STEP 16 stop the stack                            success    2s
-49 passed in 5.97s
-suite elapsed seconds: 7.81 (budget 900) -> ok
-stack elapsed seconds: 159 (budget 900) -> ok
-{"stage": "schema", "elapsed_seconds": 0.78, "exit_code": 0}
-{"stage": "suite", "elapsed_seconds": 7.81, "exit_code": 0}
+49 passed in 6.63s
+suite elapsed seconds: 8.51 (budget 900) -> ok
+stack elapsed seconds: 151 (budget 900) -> ok
+{"stage": "schema", "elapsed_seconds": 0.89, "exit_code": 0}
+{"stage": "suite", "elapsed_seconds": 8.51, "exit_code": 0}
 ```
 
-作业 166 秒、整次运行 170 秒，都远低于 15 分钟；套件卡口 7.81 秒、编排卡口 159 秒，两道都过。
-编排卡口的判据是墙钟 159 秒对 900 秒，镜像构建 119 秒也被它兜住，不是被剔除。
+作业 159 秒、整次运行 163 秒，都远低于 15 分钟；套件卡口 8.51 秒、编排卡口 151 秒，两道都过。
+编排卡口的判据是墙钟 151 秒对 900 秒，镜像构建 116 秒也被它兜住，不是被剔除。
 起栈一步带 `--wait`，日志里九个容器（含被测应用）逐个报到 Healthy，没有 traceback、
 没有容器重启——套件能过不是因为它在进程内自起应用而绕开了编排。
 
-CI 侧 JUnit 里 49 条用例合计 5.86 秒，三个页面用例分别 0.825 / 0.319 / 0.456 秒，
+CI 侧 JUnit 里 49 条用例合计 6.50 秒，三个页面用例分别 1.134 / 0.739 / 0.408 秒，
 与上表的套件阶段一致。
 
 页面用例在这一版里访问的是编排里的应用容器本身（地址是带点的别名 `app.intelbrief`），
