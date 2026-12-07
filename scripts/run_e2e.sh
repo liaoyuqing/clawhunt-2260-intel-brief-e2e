@@ -15,10 +15,18 @@ set -euo pipefail
 : "${E2E_SUITE_BUDGET_SECONDS:=900}"
 
 if [[ -z "${POSTGRES_PASSWORD:-}" ]]; then POSTGRES_PASSWORD=$(openssl rand -hex 24); fi
-if [[ -z "${S3_ACCESS_KEY:-}" ]]; then S3_ACCESS_KEY=$(openssl rand -hex 24); fi
-if [[ -z "${S3_SECRET_KEY:-}" ]]; then S3_SECRET_KEY=$(openssl rand -hex 24); fi
+# Object store credentials: 3-20 characters for the access key, 8-40 for the
+# secret key. These are service limits, so they are minted shorter than the
+# database password and the suite token.
+if [[ -z "${S3_ACCESS_KEY:-}" ]]; then S3_ACCESS_KEY=$(openssl rand -hex 8); fi
+if [[ -z "${S3_SECRET_KEY:-}" ]]; then S3_SECRET_KEY=$(openssl rand -hex 16); fi
 if [[ -z "${ACTOR_TOKEN:-}" ]]; then ACTOR_TOKEN=$(openssl rand -hex 24); fi
 export POSTGRES_PASSWORD S3_ACCESS_KEY S3_SECRET_KEY ACTOR_TOKEN
+# The compose path never needs this: the app container leaves table creation to
+# the migration. It is exported here only so a shell that follows these steps
+# and then runs the application in process (python -m pytest, serve_app.py)
+# finds the same convenience behaviour the README documents.
+export APP_CREATE_ALL=1
 
 mkdir -p evidence/screenshots
 STACK_START=$(date +%s)
@@ -28,7 +36,7 @@ docker compose build
 
 echo '== start the dependencies =='
 docker compose up -d --wait --wait-timeout 240 \
-  db redis s3-store-stub site-stub model-gateway-stub crm-stub notifier-stub app
+  db redis minio site-stub model-gateway-stub crm-stub notifier-stub app
 docker compose ps
 
 echo '== create the dedicated schema database =='

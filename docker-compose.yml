@@ -30,19 +30,22 @@ services:
       timeout: 3s
       retries: 40
 
-  # Object store for the export path. Official object store images are not
-  # reachable from every build network, so the stack runs a small S3-compatible
-  # service of its own; the application still talks to it through the real S3
-  # client, path style, so the code path under test is the production one.
-  s3-store-stub:
-    build: .
-    command: ["python", "scripts/serve_stub.py", "s3_store", "9000"]
+  # Local MinIO is the object store this brief asks for. Docker Hub stopped
+  # publishing the minio images, so the quay registry is pinned on purpose; the
+  # bucket is created by the schema stage with boto3 and no mc sidecar.
+  minio:
+    image: quay.io/minio/minio
+    command: ["server", "/data", "--console-address", ":9001"]
     environment:
-      S3_STUB_ROOT: /srv/s3
-      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY, see .env.example}
-      S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY, see .env.example}
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY, see .env.example}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?set S3_SECRET_KEY, see .env.example}
+    volumes:
+      - minio-data:/data
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://s3-store-stub:9000/healthz', timeout=3).status == 200 else 1)"]
+      # The probe uses the service name rather than a loopback literal: the
+      # container resolves its own compose alias, so the probe hits the same
+      # endpoint the application talks to.
+      test: ["CMD", "curl", "-f", "http://minio:9000/minio/health/live"]
       interval: 3s
       timeout: 5s
       retries: 40
@@ -100,7 +103,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      s3-store-stub:
+      minio:
         condition: service_healthy
       site-stub:
         condition: service_healthy
@@ -116,7 +119,7 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       REDIS_URL: redis://redis:6379/0
       STORAGE_BACKEND: s3
-      S3_ENDPOINT: http://s3-store-stub:9000
+      S3_ENDPOINT: http://minio:9000
       S3_BUCKET: ${S3_BUCKET:-intel-brief}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY, see .env.example}
       S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY, see .env.example}
@@ -159,7 +162,7 @@ services:
         condition: service_healthy
       app:
         condition: service_healthy
-      s3-store-stub:
+      minio:
         condition: service_healthy
     environment:
       E2E_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
@@ -175,7 +178,7 @@ services:
       APP_UNDER_TEST_URL: http://app.intelbrief:8000
       STUB_SITE_PUBLIC_URL: http://site-stub
       E2E_STORAGE_BACKEND: s3
-      E2E_S3_ENDPOINT: http://s3-store-stub:9000
+      E2E_S3_ENDPOINT: http://minio:9000
       E2E_S3_BUCKET: ${S3_BUCKET:-intel-brief}
       E2E_S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY, see .env.example}
       E2E_S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY, see .env.example}
@@ -190,3 +193,6 @@ services:
       - --html=/srv/evidence/report.html
       - --self-contained-html
       - --junitxml=/srv/evidence/junit.xml
+
+volumes:
+  minio-data:

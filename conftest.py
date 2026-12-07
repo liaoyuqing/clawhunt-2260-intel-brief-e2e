@@ -10,6 +10,7 @@ from __future__ import annotations
 import itertools
 import os
 import secrets
+import subprocess
 import sys
 import threading
 import uuid
@@ -134,14 +135,32 @@ def admin_database_url():
 
 @pytest.fixture(scope="session")
 def run_schema(admin_database_url):
-    """One schema per test session; tables are truncated between cases."""
+    """One schema per test session, built by the migration, truncated between cases."""
     from sqlalchemy import create_engine, text
+    from sqlalchemy.engine import make_url
 
     schema_name = f"e2e_{uuid.uuid4().hex[:10]}"
     admin = create_engine(admin_database_url, future=True, isolation_level="AUTOCOMMIT")
     with admin.connect() as connection:
         connection.execute(text(f'CREATE SCHEMA "{schema_name}"'))
-    scoped_url = admin_database_url
+    # The tables come from `alembic upgrade head`, exactly the way the
+    # orchestrated run builds them: the application no longer creates its own
+    # schema, so this fixture is the only thing that can hand it one.
+    scoped_url = make_url(admin_database_url).update_query_dict(
+        {"options": f"-csearch_path={schema_name}"}
+    ).render_as_string(hide_password=False)
+    env = dict(os.environ)
+    env["DATABASE_URL"] = scoped_url
+    migrated = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=str(ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    if migrated.returncode != 0:
+        raise RuntimeError(f"alembic upgrade head failed for {schema_name}: {migrated.stderr}")
     info = {"name": schema_name, "admin_url": admin_database_url, "url": scoped_url, "admin": admin}
     yield info
     with admin.connect() as connection:

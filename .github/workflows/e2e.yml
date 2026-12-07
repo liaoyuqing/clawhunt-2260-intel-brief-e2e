@@ -27,11 +27,20 @@ jobs:
       # older run cannot be replayed against a newer one.
       - name: mint the run-scoped secrets
         run: |
-          for name in POSTGRES_PASSWORD S3_ACCESS_KEY S3_SECRET_KEY ACTOR_TOKEN; do
+          for name in POSTGRES_PASSWORD ACTOR_TOKEN; do
             value=$(openssl rand -hex 24)
             echo "::add-mask::$value"
             echo "$name=$value" >> "$GITHUB_ENV"
           done
+          # The object store credentials carry service limits, not secrecy
+          # requirements: an access key is 3-20 characters and a secret key is
+          # 8-40, so these two are minted shorter than the others.
+          S3_ACCESS_KEY=$(openssl rand -hex 8)
+          S3_SECRET_KEY=$(openssl rand -hex 16)
+          echo "::add-mask::$S3_ACCESS_KEY"
+          echo "::add-mask::$S3_SECRET_KEY"
+          echo "S3_ACCESS_KEY=$S3_ACCESS_KEY" >> "$GITHUB_ENV"
+          echo "S3_SECRET_KEY=$S3_SECRET_KEY" >> "$GITHUB_ENV"
 
       - name: record the wall clock start
         run: echo "STACK_START=$(date +%s)" >> "$GITHUB_ENV"
@@ -49,7 +58,7 @@ jobs:
       # papered over by a suite that runs the application in its own process.
       - name: start the dependencies
         run: |
-          docker compose up -d --wait --wait-timeout 240 db redis s3-store-stub site-stub model-gateway-stub crm-stub notifier-stub app
+          docker compose up -d --wait --wait-timeout 240 db redis minio site-stub model-gateway-stub crm-stub notifier-stub app
           docker compose ps
 
       - name: create the dedicated schema database

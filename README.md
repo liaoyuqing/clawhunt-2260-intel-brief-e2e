@@ -9,8 +9,8 @@
 | 层 | 本仓库提供 | 说明 |
 | --- | --- | --- |
 | 被测应用 | `app/` 下的 FastAPI 服务 | 覆盖链路所需的最小业务实现，非完整产品 |
-| 数据层 | PostgreSQL 16（pgvector 镜像）、Redis 7、S3 兼容对象存储 | 由 `docker-compose.yml` 编排 |
-| 外部系统 | 五个桩服务：虚构来源站点、模型网关、CRM（10 家虚构会员企业）、站内通知、S3 兼容对象存储 | 未来对接真实系统时替换对应 `*_BASE_URL` 与 `S3_*` |
+| 数据层 | PostgreSQL 16（pgvector 镜像）、Redis 7、MinIO 对象存储 | 由 `docker-compose.yml` 编排；MinIO 取自 `quay.io/minio/minio`，桶在迁移阶段创建 |
+| 外部系统 | 四个桩服务：虚构来源站点、模型网关、CRM（10 家虚构会员企业）、站内通知 | 未来对接真实系统时替换对应 `*_BASE_URL`；对象存储已是真 MinIO，换 `S3_*` 即指向生产 |
 | 测试 | `tests/` 50 个用例，含 3 个浏览器页面用例 | 页面用例由 Playwright 驱动 Chromium |
 | CI | `.github/workflows/e2e.yml` | 起栈、跑迁移、跑套件、校验耗时预算、留档 |
 
@@ -24,7 +24,8 @@ app/                  被测应用
   security/           robots 解析、出站地址校验
   services/           抓取、管道、工作流、存储、桩客户端
   templates/          员工版与对外版简报模板（Markdown / HTML）
-stubs/                虚构来源站点、模型网关、CRM、站内通知、S3 兼容对象存储
+stubs/                虚构来源站点、模型网关、CRM、站内通知
+  s3_store.py         无编排器时的进程内对象存储兜底（编排用真 MinIO）
   data/members.json   10 家虚构会员企业名册
 alembic/              迁移脚本（初始 schema 与 ORM 元数据一致）
 tests/                端到端与策略单元测试
@@ -49,7 +50,9 @@ evidence/             运行报告、JUnit、页面截图
 
 ```bash
 cp .env.example .env
-python -c "import secrets; print(secrets.token_hex(24))"   # 每行秘密各生成一次，填进 .env
+python -c "import secrets; print(secrets.token_hex(24))"   # 数据库口令与请求令牌
+python -c "import secrets; print(secrets.token_hex(8))"    # 对象存储 access key，3-20 字符
+python -c "import secrets; print(secrets.token_hex(16))"   # 对象存储 secret key，8-40 字符
 ```
 
 令牌另有启动自检：为空、短于 16 个字符、或命中 `suite-scoped-token`、`changeme` 这类
@@ -72,7 +75,7 @@ python -m playwright install chromium
 docker compose build
 
 # 2) 起依赖（数据库、缓存、对象存储、四个桩、被测应用）；--wait 让“每个容器都健康”成为硬断言
-docker compose up -d --wait --wait-timeout 240 db redis s3-store-stub site-stub model-gateway-stub crm-stub notifier-stub app
+docker compose up -d --wait --wait-timeout 240 db redis minio site-stub model-gateway-stub crm-stub notifier-stub app
 
 # 3) 建一个专用库交给迁移，库里已有的版本表不会互相干扰
 docker compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
@@ -123,8 +126,8 @@ docker compose run --rm e2e-tests python -m pytest tests/test_anomaly_chains.py 
 
 3. 直接跑套件。`conftest.py` 会在会话开始时用 `uvicorn` 线程起桩（来源站点、模型网关、
    CRM、通知，选了 `E2E_STORAGE_BACKEND=s3` 时再加对象存储桩），并写进
-   `STUB_HOST_ALIASES`，在库里建一个独立的 schema 并指向它，然后 `create_app()`
-   构造被测应用对象；页面用例再把这个应用对象用 `uvicorn` 起在一个空闲端口上，供
+   `STUB_HOST_ALIASES`，在库里建一个独立 schema、在里面跑一次 `alembic upgrade head`
+   建表，然后 `create_app()` 构造被测应用对象（应用自身不再建表）；页面用例再把这个应用对象用 `uvicorn` 起在一个空闲端口上，供
    Chromium 访问。桩的套接字改写让出站校验看到的仍是逻辑主机名，不因本地端口而放宽。
    想反过来让浏览器访问栈里那个被测应用，设 `APP_UNDER_TEST_URL` 与 `STUB_SITE_PUBLIC_URL`，
    页面用例就不再自起服务、也不自起站点桩——编排里正是这么配的。注意应用在编排网络里还挂了
@@ -148,14 +151,14 @@ docker compose run --rm e2e-tests python -m pytest tests/test_anomaly_chains.py 
 | 模型网关 | 8082 | `/v1/summarise` | 确定性摘要与标签，`/v1/calls` 可查调用记录 |
 | CRM | 8083 | `/api/v1/members`、`/api/v1/account-managers` | 10 家虚构会员企业与两名会员经理 |
 | 站内通知 | 8084 | `POST /api/v1/notifications` | 按 `idempotency_key` 去重，可回查投递结果 |
-| S3 兼容对象存储 | 9000 | `PUT/HEAD/GET /{bucket}/{key}` | 导出文件真正落盘；应用侧走 boto3 路径式寻址，与生产同一段代码 |
+| MinIO | 9000 / 控制台 9001 | S3 路径式 API | 导出文件真正落盘；桶由迁移阶段用 boto3 幂等创建，应用侧与生产同一段代码 |
 
-对象存储是自实现的小服务，按真实服务的做法校验 SigV4 请求签名：签名由配置的 access key 与
-secret key 现场重算，签名不符、密钥不符或没有签名一律 403，`S3_ACCESS_KEY`/`S3_SECRET_KEY`
-不配即整体拒服，同网段的无关进程读不走也覆盖不了制品；它仍只是测试替身，不实现 ACL 与
-分片上传。
-它存在的理由是让导出链路经过真实的网络客户端，而不是在进程内被替换成字典。生产里换成
-任意 S3 兼容服务即可，应用只认 `STORAGE_BACKEND` 与 `S3_*`。
+对象存储是本机真 MinIO：镜像固定为 `quay.io/minio/minio`，根账号直接取 `S3_ACCESS_KEY` /
+`S3_SECRET_KEY`，两个键为空时 compose 拒绝起栈。桶由迁移阶段用 boto3 幂等创建，应用侧仍是
+boto3 路径式寻址，和对接生产 S3 是同一段代码；签名校验、拒绝匿名写入都由 MinIO 自己完成，
+不是本仓模拟出来的行为。
+仓里仍保留 `stubs/s3_store.py`，但只在没有容器运行时的本机自测路径上兜底（见第 5 节），
+编排与 CI 都不走它。生产换成任意 S3 兼容服务即可，应用只认 `STORAGE_BACKEND` 与 `S3_*`。
 
 所有数据均为虚构，不含真实个人信息或企业信息。
 
@@ -203,13 +206,18 @@ secret key 现场重算，签名不符、密钥不符或没有签名一律 403�
 `S3_ENDPOINT`、`S3_BUCKET`、`S3_ACCESS_KEY`、`S3_SECRET_KEY`、
 `SOURCE_SITE_BASE_URL`、`MODEL_GATEWAY_BASE_URL`、`CRM_BASE_URL`、`NOTIFIER_BASE_URL`、
 `SSRF_ALLOW_HOSTS`、`SSRF_DENY_HOSTS`、`LOG_DIR`、`UI_STAFF_ID`、`UI_SUPERVISOR_ID`、
-`ACTOR_TOKEN`（请求身份令牌，与 `X-Actor` 成对校验；为空、过短或命中已知默认值时启动即退出）。
+`ACTOR_TOKEN`（请求身份令牌，与 `X-Actor` 成对校验；为空、过短或命中已知默认值时启动即退出）、
+`APP_CREATE_ALL`（只给无编排器的单进程手工起服务用，置 1 时应用自建表；编排与 CI 都不设，
+表一律由 `alembic upgrade head` 建立）。
 仓库内不含任何可用的密钥值；本地由运行者生成写进被忽略的 `.env`，CI 每次运行现生成。
 
 ## 10. 合规要点
 
 - 业务表统一携带 `id`、`org_id`、`site_id`、`created_at`、`created_by`、`updated_at`、`deleted_at`，删除走软删除
 - 金额以分存整数（模型调用成本 `cost_cents`）
+- 表结构只由迁移建立：编排在 schema 阶段先 `alembic upgrade head` 再跑套件，套件给自己每个
+  会话建独立 schema 后同样跑迁移；应用代码里没有建表调用，`APP_CREATE_ALL=1` 只服务本机
+  单进程手工起服务
 - robots 按 RFC 9309 选择代理分组，最长路径优先，同长度 Allow 胜出
 - 出站请求逐跳校验：禁止回环、私网、链路本地与云元数据地址，只放行 80/443
 - 浏览器同样不出网：页面夹具给每个 context 挂 `route("**/*", only_local)`，只放行被测应用与站点桩前缀（另加 `data:`/`about:`/`blob:`），其余一律 `route.abort("blockedbyclient")`；模板与 `app/static/app.css` 里没有任何外部字体、CDN 或外链，所以页面用例只会打到编排内的应用与站点桩

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import os
 import secrets
 import time
 import uuid
@@ -38,7 +39,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     configure_logging(settings.log_dir)
 
     database = Database(settings.database_url)
-    Base.metadata.create_all(database.engine)
+    # The schema belongs to the migration. The orchestrated run applies
+    # `alembic upgrade head` in the schema stage before the suite starts, so the
+    # application must not create tables behind it; the suite itself migrates the
+    # per-session schema it runs against. APP_CREATE_ALL exists only for the
+    # single-command local path (see README section 5) and is never set by the
+    # compose stack or by CI, which keeps alembic the only writer of DDL there.
+    if os.environ.get("APP_CREATE_ALL") == "1":
+        Base.metadata.create_all(database.engine)
 
     clock = Clock()
     clients = StubClients(
@@ -47,7 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings.crm_base_url,
         settings.notifier_base_url,
         settings.http_timeout_seconds,
-        parse_aliases(__import__("os").environ.get("STUB_HOST_ALIASES", "")),
+        parse_aliases(os.environ.get("STUB_HOST_ALIASES", "")),
     )
     locks = JobLock(settings.redis_url, settings.redis_key_prefix)
     storage = build_storage(settings)

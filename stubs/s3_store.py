@@ -1,11 +1,12 @@
-"""A small S3-compatible object store for the test stack.
+"""A small S3-compatible object store for the single-command local run.
 
-The suite needs a real object store on the network, not a Python dictionary, so
-that the export path exercises the same client library a deployment would use.
-Official object store images are not reachable from every build network, so this
-module serves the handful of path-style S3 calls the application makes: bucket
-creation, object put, head and get. Payloads live in a temporary directory, so a
-restart of the process keeps nothing and a container restart starts clean.
+The orchestrated stack runs a real MinIO service (see docker-compose.yml), so
+the export path there talks to a production-grade server. This module is the
+fallback for the path in README section 5, where no container runtime is
+available and the suite starts its own endpoint in process; it serves the
+handful of path-style S3 calls the application makes: bucket creation, object
+put, head and get. Payloads live in a temporary directory, so a restart of the
+process keeps nothing and a restart starts clean.
 
 Requests are authenticated the way the real service authenticates them: every
 call but the health probe must carry a SigV4 signature that this module
@@ -96,7 +97,7 @@ def _object_key(bucket: str, key: str) -> Path:
     return _bucket(bucket) / key
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="s3-store-stub")
+    app = FastAPI(title="local-s3-compatible-store")
 
     @app.get("/healthz")
     def healthz() -> dict:

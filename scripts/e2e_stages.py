@@ -5,7 +5,7 @@ one machine readable record per stage so the duration of the suite itself can be
 separated from the duration of starting the stack.
 
 Stages:
-  schema        apply the alembic migration to the test database
+  schema        apply the alembic migration and create the object-store bucket
   suite         run pytest with the HTML and JUnit reporters
   budget        refuse a run whose suite time exceeded the configured budget
   stack-budget  refuse a run whose whole orchestration exceeded its budget
@@ -48,6 +48,44 @@ def _record(name: str, started_at: float, exit_code: int, extra: dict | None = N
     return record
 
 
+def _ensure_bucket() -> str:
+    """Create the bucket on the object store, idempotently.
+
+    Runs after the migration and before any test, so the application and the
+    suite both find the bucket already there. Reading the credentials from the
+    environment keeps this file free of any value that could be replayed; with
+    no endpoint configured the filesystem backend is in use and the call is a
+    no-op.
+    """
+    endpoint = os.environ.get("E2E_S3_ENDPOINT", "").strip()
+    if not endpoint:
+        return ""
+    import boto3
+    from botocore.config import Config
+    from botocore.exceptions import ClientError
+
+    bucket = os.environ.get("E2E_S3_BUCKET", "intel-brief")
+    client = boto3.client(
+        "s3",
+        endpoint_url=endpoint,
+        aws_access_key_id=os.environ.get("E2E_S3_ACCESS_KEY", ""),
+        aws_secret_access_key=os.environ.get("E2E_S3_SECRET_KEY", ""),
+        region_name="us-east-1",
+        # Path style, the same addressing the application uses, so a bucket name
+        # never has to resolve in DNS.
+        config=Config(s3={"addressing_style": "path"}, retries={"max_attempts": 10}),
+    )
+    try:
+        client.head_bucket(Bucket=bucket)
+    except ClientError as exc:
+        code = str(exc.response.get("Error", {}).get("Code", ""))
+        if code not in {"404", "NoSuchBucket", "NotFound"}:
+            raise
+        client.create_bucket(Bucket=bucket)
+    print(f"object store bucket ready: {bucket}")
+    return bucket
+
+
 def stage_schema() -> int:
     # The schema stage owns its database: a repeatable run must not inherit a
     # version table left behind by another project that shares the server.
@@ -60,6 +98,8 @@ def stage_schema() -> int:
     result = subprocess.run(
         [sys.executable, "-m", "alembic", "upgrade", "head"], cwd=str(REPO), env=env
     )
+    if result.returncode == 0:
+        _ensure_bucket()
     _record("schema", started, result.returncode)
     return result.returncode
 

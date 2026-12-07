@@ -1,9 +1,9 @@
-"""Object storage smoke test: the export really lands in the S3-compatible store.
+"""Object storage smoke test: the export really lands in the object store.
 
-The skip is decided by a session fixture rather than at collection time, because
-the in-process object store is started during the session: a local run that asks
-for the S3 backend gets the stub without a separate process, and the orchestrated
-run gets the stack endpoint through the environment.
+The orchestrated stack points E2E_S3_ENDPOINT at the MinIO service; a local run
+without that variable starts the in-process fallback from conftest, so the same
+three cases run on both paths. The skip is decided by a session fixture rather
+than at collection time because the endpoint is known only once the stack is up.
 """
 
 from __future__ import annotations
@@ -40,7 +40,12 @@ def test_export_is_written_to_the_object_store(api, stub_stack, object_store):
 
 
 def test_the_object_store_refuses_an_unsigned_or_wrongly_signed_caller(object_store):
-    """The stub verifies the signature, so an unsigned call is a refusal, not a write."""
+    """An unsigned or wrongly signed call is a refusal, not a write.
+
+    The assertion is written against the S3 error code rather than against one
+    server's JSON shape: MinIO answers with the S3 error document and the
+    in-process fallback answers with the same code, so the case holds on both.
+    """
     if not object_store:
         pytest.skip("no object store endpoint configured")
     import httpx
@@ -49,7 +54,7 @@ def test_the_object_store_refuses_an_unsigned_or_wrongly_signed_caller(object_st
     url = base + "/intel-brief/checks/anonymous.txt"
     anonymous = httpx.request("PUT", url, content=b"nope", timeout=10)
     assert anonymous.status_code == 403
-    assert anonymous.json()["__type"] == "AccessDenied"
+    assert "AccessDenied" in anonymous.text
     forged_key = httpx.request(
         "PUT",
         url,
