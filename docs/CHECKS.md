@@ -3,6 +3,10 @@
 本文件记录实际执行的命令与真实输出。本机没有容器运行时，整栈编排的执行发生在
 CI，两侧分开写、不互相顶替：下面第 2 至第 4 节是本机实跑，第 7 节是 CI 实跑。
 
+整条编排除 `.github/workflows/e2e.yml` 外还有单入口脚本 `scripts/run_e2e.sh`：
+它按工作流同样的顺序串起构建、起栈、建库、迁移、套件、两道卡口与收栈，密钥缺失时现场铸造；
+下面逐段记录的本机命令，是与该脚本相同的一组命令的手工分步。
+
 ## 1. 本机环境
 
 | 项 | 值 |
@@ -10,19 +14,20 @@ CI，两侧分开写、不互相顶替：下面第 2 至第 4 节是本机实跑
 | 操作系统 | Windows，PowerShell |
 | Python | 3.11.9 |
 | 数据库 | PostgreSQL 16.16 + pgvector 0.8.7（端口转发，库名走环境变量） |
-| 对象存储 | 栈内 S3 兼容服务，本机以同一份代码起在本地端口 |
+| 对象存储 | 栈内 S3 兼容服务；本机设 `E2E_STORAGE_BACKEND=s3`，桩由 `conftest.py` 在会话内起 |
+| 迁移目标库 | 第二个 PostgreSQL 16 库，经 `E2E_MIGRATION_URL` 传入 |
 | 容器运行时 | 本机没有，故编排整栈只在 CI 执行；本机不跑整栈不写数字 |
 | Playwright | 1.64.1，Chromium 已安装 |
 
 本机跑的是同一份测试代码，同一个真实数据库客户端、同一个真实对象存储客户端，
-区别只在中间件是本机进程而非容器。
+区别只在中间件是本机进程而非容器；迁移目标库同样是真实 PostgreSQL 16。
 
 ## 2. 阶段一：迁移
 
 ```
 python scripts/e2e_stages.py schema
 SCHEMA_EXIT=0
-{"stage": "schema", "elapsed_seconds": 1.84, "exit_code": 0}
+{"stage": "schema", "elapsed_seconds": 2.16, "exit_code": 0}
 ```
 
 迁移执行后库内的表：
@@ -36,24 +41,26 @@ daily_reminder, fetch_attempt, intel_item, item_review, source_site
 
 ```
 python scripts/e2e_stages.py suite
-47 passed, 3 skipped in 76.70s (0:01:16)
+50 passed in 85.85s (0:01:25)
 SUITE_EXIT=0
-{"stage": "suite", "elapsed_seconds": 80.58, "exit_code": 0}
+{"stage": "suite", "elapsed_seconds": 89.89, "exit_code": 0}
 ```
 
-本机没有对象存储端点，三条对象存储用例这次按 `skipif` 跳过（报告里标 skipped，不是通过）；
-它们在编排里全跑：导出文件经过 boto3 路径式寻址写进对象存储，再从同一个后端读回来核对，
-无签名或被伪造密钥签名过的请求一律 403。所以本机是 47 通过 3 跳过，CI 是 49 通过 0 跳过。
+本机这一次给了两条连接串：`E2E_DATABASE_URL` 指向主库，`E2E_MIGRATION_URL` 指向第二个
+PostgreSQL 16 库（迁移用例要它），并设 `E2E_STORAGE_BACKEND=s3`。对象存储桩由 `conftest.py`
+在会话内起，不需要另起进程；导出文件经过 boto3 路径式寻址写进对象存储，再从同一个后端读回来
+核对，无签名或被伪造密钥签名过的请求一律 403。迁移用例与三条对象存储用例这次都实跑，
+所以本机与 CI 一样是 50 条全跑、0 跳过。
 
 ## 4. 阶段三：耗时预算
 
 ```
 python scripts/e2e_stages.py budget --limit 900
-suite elapsed seconds: 90.69 (budget 900) -> ok
+suite elapsed seconds: 89.89 (budget 900) -> ok
 BUDGET_EXIT=0
 ```
 
-三个阶段的墙钟总耗时约 93 秒，其中整套测试 90.69 秒，离 900 秒的上限仍有一个数量级的余量。
+三个阶段的墙钟总耗时约 94 秒，其中整套测试 89.89 秒，离 900 秒的上限仍有一个数量级的余量。
 
 编排卡口在本机也验过三种情形（给一个临时目录当证据目录）：
 
@@ -80,7 +87,7 @@ no stack duration record found                          MISSING_EXIT=2
 | tests/test_smoke_app.py | 10 | 健康检查、元信息、时钟注入、请求身份令牌、弱令牌启动即拒（空/过短/已知默认三类） |
 | tests/test_schema_migration.py | 2 | 迁移建表与审计列齐备 |
 
-合计 50 个用例（本机 47 通过 3 跳过，共 76.70 秒，阶段记录 80.58 秒；跳过的是缺对象存储端点的那三条）。
+合计 50 个用例（本机 50 通过 0 跳过，共 85.85 秒，阶段记录 89.89 秒）。
 令牌相关三条用例守的是"公开默认口令"这条：套件自己铸造每次运行的值，仓库里没有可用值，
 应用对空值、短于 16 字符、以及 `suite-scoped-token`/`changeme` 这类已知默认值启动即退出。
 
@@ -93,7 +100,7 @@ no stack duration record found                          MISSING_EXIT=2
 `docs/checks/` 内附六张页面截图：来源创建结果页、来源列表、核对队列、核对提交结果页、
 简报待审批列表、简报审批结果页；另有 `report.html`、`junit.xml`、`stages.jsonl` 与
 `stack-duration.txt`。**这批副本取自第 35 次 CI 运行**（HEAD `09c1d7c`），即编排内实跑
-那一遍，不是本机那一遍；本机的 47/3 读数在第 3、5 节，两者不混用。
+那一遍；本机那一遍的 50/0 读数在第 3、5 节，两者不混用。
 
 ## 7. CI 侧执行
 

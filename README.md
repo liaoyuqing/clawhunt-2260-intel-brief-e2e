@@ -89,6 +89,7 @@ docker compose run --rm e2e-tests python scripts/e2e_stages.py budget --limit 90
 docker compose down -v
 ```
 
+以上第 1–5 步已收进单入口脚本：`bash scripts/run_e2e.sh` 按同一顺序串起，密钥缺失时现场用 `openssl rand -hex 24` 铸造，不写入任何文件。
 只跑单组用例：
 
 ```bash
@@ -107,28 +108,24 @@ docker compose run --rm e2e-tests python -m pytest tests/test_anomaly_chains.py 
    ```
 
 1. 准备一个可写的 PostgreSQL 16 库（任何可连到的实例都行，用 `createdb` 或任一带口令的
-   客户端建库；口令只放环境变量，不写进文件），导出连接串：
+   客户端建库；口令只放环境变量，不写进文件）；迁移用例还要第二个库，导出两条连接串：
 
    ```bash
    export E2E_DATABASE_URL="postgresql+psycopg://USER:PASSWORD@HOST:PORT/DBNAME"
+   export E2E_MIGRATION_URL="postgresql+psycopg://USER:PASSWORD@HOST:PORT/MIGRATION_DB"
    ```
 
-2. 想让导出走对象存储，再起一个 S3 兼容桩（不起也行，默认写本地目录）：
+2. 想让导出走对象存储，设 E2E_STORAGE_BACKEND=s3 即可：conftest.py 会在会话内起对象存储桩，不需要另起进程：
 
    ```bash
-   export S3_STUB_ROOT=<一个可写目录>
-   export S3_ACCESS_KEY=$(python -c "import secrets; print(secrets.token_hex(16))")
-   export S3_SECRET_KEY=$(python -c "import secrets; print(secrets.token_hex(24))")
-   python scripts/serve_stub.py s3_store 9001
-   export E2E_STORAGE_BACKEND=s3 E2E_S3_ENDPOINT=http://<该主机>:9001
-   export E2E_S3_BUCKET=intel-brief E2E_S3_ACCESS_KEY="$S3_ACCESS_KEY" E2E_S3_SECRET_KEY="$S3_SECRET_KEY"
+   export E2E_STORAGE_BACKEND=s3
    ```
 
-3. 直接跑套件。`conftest.py` 会在会话开始时用 `uvicorn` 线程起四个桩
-   （来源站点、模型网关、CRM、通知）并写进 `STUB_HOST_ALIASES`，在库里建一个独立的
-   schema 并指向它，然后 `create_app()` 构造被测应用对象；页面用例再把这个应用对象用
-   `uvicorn` 起在一个空闲端口上，供 Chromium 访问。桩的套接字改写让出站校验看到的
-   仍是逻辑主机名，不因本地端口而放宽。
+3. 直接跑套件。`conftest.py` 会在会话开始时用 `uvicorn` 线程起桩（来源站点、模型网关、
+   CRM、通知，选了 `E2E_STORAGE_BACKEND=s3` 时再加对象存储桩），并写进
+   `STUB_HOST_ALIASES`，在库里建一个独立的 schema 并指向它，然后 `create_app()`
+   构造被测应用对象；页面用例再把这个应用对象用 `uvicorn` 起在一个空闲端口上，供
+   Chromium 访问。桩的套接字改写让出站校验看到的仍是逻辑主机名，不因本地端口而放宽。
    想反过来让浏览器访问栈里那个被测应用，设 `APP_UNDER_TEST_URL` 与 `STUB_SITE_PUBLIC_URL`，
    页面用例就不再自起服务、也不自起站点桩——编排里正是这么配的。注意应用在编排网络里还挂了
    一个带点的别名 `app.intelbrief`：Chromium 会把指向单段主机名的 http 导航升级成 TLS，
@@ -140,8 +137,8 @@ docker compose run --rm e2e-tests python -m pytest tests/test_anomaly_chains.py 
 
 4. 想连页面用例一起跑，先装一次浏览器：`python -m playwright install chromium`。
 
-未设置 `E2E_DATABASE_URL` 时，依赖数据库的用例会跳过而不是假装通过；
-对象存储端点没给时，那两个导出用例同样跳过。失败与跳过是两种结果，报告里分得清。
+未设置 `E2E_DATABASE_URL` 时，依赖数据库的用例会跳过而不是假装通过；没给迁移库
+`E2E_MIGRATION_URL` 时，两条迁移用例同样跳过。失败与跳过是两种结果，报告里分得清。
 
 ## 6. 桩服务说明
 
@@ -175,16 +172,15 @@ secret key 现场重算，签名不符、密钥不符或没有签名一律 403�
 
 ## 8. 测试覆盖与实测
 
-50 个用例。本机（Windows、Python 3.11.9、真实 PostgreSQL 16，四个桩以进程内方式起）实测三段：
+50 个用例。本机（Windows、Python 3.11.9、真实 PostgreSQL 16，桩以进程内方式起）实测：
+`50 passed in 85.85s`，退出码 0；`junit.xml` 50 条累计 85.21 秒，页面三条 4.24 / 2.85 / 4.42 秒。
 
 | 阶段 | 命令 | 实测 | 退出码 |
 | --- | --- | --- | --- |
-| 迁移建表 | `python scripts/e2e_stages.py schema` | 1.63 秒 | 0 |
-| 整套测试 | `python scripts/e2e_stages.py suite` | 80.58 秒（`47 passed, 3 skipped in 76.70s`） | 0 |
-| 耗时卡口 | `python scripts/e2e_stages.py budget --limit 900` | 80.58 秒，未超 900 | 0 |
+| 整套测试 | `python -m pytest tests -q` | 85.85 秒（`50 passed`） | 0 |
 
-本机没有对象存储端点，三条对象存储用例按 `skipif` 跳过而不是假装通过；同一份用例在编排里
-（栈内 S3 兼容桩在场）全部执行，所以 CI 那边是 50 个实跑、0 跳过——差的就是这三条。
+本机给了迁移目标库 `E2E_MIGRATION_URL`（第二个 PostgreSQL 16 库）与 `E2E_STORAGE_BACKEND=s3`，
+两条迁移用例与三条对象存储用例都实跑，因此本机与 CI 同样是 50 条全跑、0 跳过。
 
 一次运行产出 `evidence/report.html`、`evidence/junit.xml`、`evidence/stages.jsonl`
 与六张页面截图，报告与截图的副本放在 `docs/checks/`，逐步记录见 `docs/CHECKS.md`。

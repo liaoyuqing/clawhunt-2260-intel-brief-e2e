@@ -1,9 +1,9 @@
 """Object storage smoke test: the export really lands in the S3-compatible store.
 
-Skipped unless the stack provides an endpoint, so a local run without a bucket
-still completes. In the orchestrated run the endpoint is the stack object store and
-this case is the proof that the S3 branch is exercised, not just the local
-directory backend.
+The skip is decided by a session fixture rather than at collection time, because
+the in-process object store is started during the session: a local run that asks
+for the S3 backend gets the stub without a separate process, and the orchestrated
+run gets the stack endpoint through the environment.
 """
 
 from __future__ import annotations
@@ -13,16 +13,19 @@ import os
 import pytest
 
 
-def _endpoint() -> str:
+@pytest.fixture(scope="session")
+def object_store(stub_stack) -> str:
+    """The endpoint of this run's object store, or an empty string when unconfigured."""
     return os.environ.get("E2E_S3_ENDPOINT", "").strip()
 
 
-@pytest.mark.skipif(not _endpoint(), reason="no object store endpoint configured")
-def test_export_is_written_to_the_object_store(api, stub_stack):
+def test_export_is_written_to_the_object_store(api, stub_stack, object_store):
+    if not object_store:
+        pytest.skip("no object store endpoint configured")
     from app.services.storage import S3Storage
 
     storage = S3Storage(
-        _endpoint(),
+        object_store,
         os.environ.get("E2E_S3_BUCKET", "intel-brief"),
         os.environ.get("E2E_S3_ACCESS_KEY", ""),
         os.environ.get("E2E_S3_SECRET_KEY", ""),
@@ -36,12 +39,13 @@ def test_export_is_written_to_the_object_store(api, stub_stack):
     assert storage.read(key) == payload
 
 
-@pytest.mark.skipif(not _endpoint(), reason="no object store endpoint configured")
-def test_the_object_store_refuses_an_unsigned_or_wrongly_signed_caller():
+def test_the_object_store_refuses_an_unsigned_or_wrongly_signed_caller(object_store):
     """The stub verifies the signature, so an unsigned call is a refusal, not a write."""
+    if not object_store:
+        pytest.skip("no object store endpoint configured")
     import httpx
 
-    base = _endpoint().rstrip("/")
+    base = object_store.rstrip("/")
     url = base + "/intel-brief/checks/anonymous.txt"
     anonymous = httpx.request("PUT", url, content=b"nope", timeout=10)
     assert anonymous.status_code == 403
@@ -61,7 +65,7 @@ def test_the_object_store_refuses_an_unsigned_or_wrongly_signed_caller():
 
     with pytest.raises(Exception) as refused:
         liar = S3Storage(
-            _endpoint(),
+            object_store,
             os.environ.get("E2E_S3_BUCKET", "intel-brief"),
             os.environ.get("E2E_S3_ACCESS_KEY", ""),
             "wrong-secret-for-the-signature-check",
@@ -70,9 +74,10 @@ def test_the_object_store_refuses_an_unsigned_or_wrongly_signed_caller():
     assert "403" in str(refused.value) or "Signature" in str(refused.value)
 
 
-@pytest.mark.skipif(not _endpoint(), reason="no object store endpoint configured")
-def test_published_exports_come_back_from_the_object_store(api, stub_stack):
+def test_published_exports_come_back_from_the_object_store(api, stub_stack, object_store):
     """The export listing is read through the same backend the app writes to."""
+    if not object_store:
+        pytest.skip("no object store endpoint configured")
     source = api.create_source("Fictional wire for the stored brief", stub_stack["site"], ["/news/cross-border-payments"])
     api.crawl()
     item = api.items("pending_review")[0]

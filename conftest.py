@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import itertools
 import os
+import secrets
 import sys
 import threading
 import uuid
@@ -54,6 +55,39 @@ class StubServer:
         return base_url(self.port)
 
 
+def _maybe_object_store(servers):
+    """Start the in-process object store when this run asks for the S3 backend.
+
+    The orchestrated stack passes the endpoint in through the environment, so this
+    only acts when a local run selects the S3 backend without one: the stub is
+    started here rather than by a separate process, so the local reproduction
+    path stays a single pytest command.
+    """
+    endpoint = os.environ.get("E2E_S3_ENDPOINT", "").strip()
+    if endpoint:
+        return endpoint
+    backend = (os.environ.get("E2E_STORAGE_BACKEND", "fs").strip().lower() or "fs")
+    if backend != "s3":
+        return ""
+    access_key = os.environ.get("E2E_S3_ACCESS_KEY") or secrets.token_hex(16)
+    secret_key = os.environ.get("E2E_S3_SECRET_KEY") or secrets.token_hex(32)
+    # The stub reads its key pair at import time, so the values must be in the
+    # environment before the module is first imported.
+    os.environ["S3_ACCESS_KEY"] = access_key
+    os.environ["S3_SECRET_KEY"] = secret_key
+    os.environ["E2E_S3_ACCESS_KEY"] = access_key
+    os.environ["E2E_S3_SECRET_KEY"] = secret_key
+    os.environ.setdefault("E2E_S3_BUCKET", "intel-brief")
+    from stubs import s3_store
+
+    server = StubServer("object-store", lambda port: s3_store.create_app())
+    server.start()
+    servers.append(server)
+    endpoint = base_url(server.port)
+    os.environ["E2E_S3_ENDPOINT"] = endpoint
+    return endpoint
+
+
 @pytest.fixture(scope="session")
 def stub_stack():
     servers = [
@@ -84,6 +118,7 @@ def stub_stack():
         },
         "servers": servers,
     }
+    stack["object_store"] = _maybe_object_store(servers)
     yield stack
     for server in servers:
         server.stop()
@@ -160,6 +195,5 @@ def clean_tables(request):
     _truncate(engine)
     yield
     _truncate(engine)
-
 
 
