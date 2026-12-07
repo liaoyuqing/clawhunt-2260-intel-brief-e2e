@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Single entry point for the whole orchestration: build, start the stack,
-# create the stage database, migrate, run the suite, enforce both budgets and
+# create the stage database, migrate both databases, run the suite, enforce both budgets and
 # tear the stack down. It mirrors .github/workflows/e2e.yml step by step, so a
 # local run and the CI run execute the same commands in the same order.
 #
@@ -46,6 +46,11 @@ docker compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
 
 echo '== apply the migration =='
 docker compose run --rm e2e-tests python scripts/e2e_stages.py schema
+
+echo '== apply the application migration =='
+# The application no longer creates tables at boot: its database is brought to
+# the same revision the suite database reaches in the previous step.
+docker compose run --rm --no-deps app alembic upgrade head
 
 echo '== run the end to end suite =='
 docker compose run --rm e2e-tests python scripts/e2e_stages.py suite

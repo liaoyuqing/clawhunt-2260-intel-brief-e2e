@@ -70,6 +70,12 @@ jobs:
       - name: apply the migration
         run: docker compose run --rm e2e-tests python scripts/e2e_stages.py schema
 
+# The application database is migrated by the same alembic revision the
+      # suite database uses: the application no longer creates tables at boot,
+      # so the stack is never serving from a schema that no revision describes.
+      - name: apply the application migration
+        run: docker compose run --rm --no-deps app alembic upgrade head
+
       - name: run the end to end suite
         run: docker compose run --rm e2e-tests python scripts/e2e_stages.py suite
 

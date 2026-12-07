@@ -82,6 +82,9 @@ docker compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
   -c "create database $POSTGRES_STAGE_DB"
 
 # 4) 建表并跑套件：迁移、套件、耗时卡口三步各自留档
+#    先把被测应用自己的库迁到同一版次——应用启动时不再建表，
+#    没有这一步它连 app_user 都查不到
+docker compose run --rm --no-deps app alembic upgrade head
 docker compose run --rm e2e-tests python scripts/e2e_stages.py schema
 docker compose run --rm e2e-tests python scripts/e2e_stages.py suite
 docker compose run --rm e2e-tests python scripts/e2e_stages.py budget --limit 900
