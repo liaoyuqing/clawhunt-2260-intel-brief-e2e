@@ -93,8 +93,22 @@ def browser():
 
 
 @pytest.fixture()
-def page(browser):
+def page(browser, live_url):
     context = browser.new_context(viewport={"width": 1280, "height": 900}, locale="zh-CN")
+    allowed = [live_url.rstrip("/") + "/", "data:", "about:", "blob:"]
+    if SITE_PUBLIC_URL:
+        allowed.append(SITE_PUBLIC_URL.rstrip("/") + "/")
+
+    def only_local(route):
+        # Every request is checked against the orchestrator before it goes out, so
+        # the browser cannot pull fonts, scripts or pixels from the public internet.
+        target = route.request.url
+        if any(target.startswith(prefix) for prefix in allowed):
+            route.continue_()
+        else:
+            route.abort("blockedbyclient")
+
+    context.route("**/*", only_local)
     page = context.new_page()
     page.set_default_timeout(20000)
     yield page
