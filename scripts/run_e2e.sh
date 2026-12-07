@@ -36,7 +36,7 @@ docker compose build
 
 echo '== start the dependencies =='
 docker compose up -d --wait --wait-timeout 240 \
-  db redis minio site-stub model-gateway-stub crm-stub notifier-stub app
+  db redis s3-store-stub site-stub model-gateway-stub crm-stub notifier-stub app
 docker compose ps
 
 echo '== create the dedicated schema database =='

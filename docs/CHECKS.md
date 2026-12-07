@@ -14,7 +14,7 @@ CI，两侧分开写、不互相顶替：下面第 2 至第 4 节是本机实跑
 | 操作系统 | Windows，PowerShell |
 | Python | 3.11.9 |
 | 数据库 | PostgreSQL 16.16 + pgvector 0.8.7（端口转发，库名走环境变量） |
-| 对象存储 | 编排用真 MinIO（`quay.io/minio/minio`）；本机无容器运行时，设 `E2E_STORAGE_BACKEND=s3` 后由 `conftest.py` 起进程内兜底实现 |
+| 对象存储 | 栈内 S3 兼容服务（MinIO 官方镜像已不可匿名取得，见 README 第 6 节）；本机设 `E2E_STORAGE_BACKEND=s3`，同一实现由 `conftest.py` 在会话内起 |
 | 迁移目标库 | 第二个 PostgreSQL 16 库，经 `E2E_MIGRATION_URL` 传入 |
 | 容器运行时 | 本机没有，故编排整栈只在 CI 执行；本机不跑整栈不写数字 |
 | Playwright | 1.64.1，Chromium 已安装 |
@@ -48,10 +48,9 @@ SUITE_EXIT=0
 
 本机这一次给了两条连接串：`E2E_DATABASE_URL` 指向主库，`E2E_MIGRATION_URL` 指向第二个
 PostgreSQL 16 库（迁移用例要它），并设 `E2E_STORAGE_BACKEND=s3`。本机没有容器运行时，
-对象存储由 `conftest.py` 起的进程内兜底实现提供，不需要另起进程；导出文件经过 boto3
-路径式寻址写进对象存储，再从同一个后端读回来核对。编排与 CI 里这条路径换成真 MinIO，
-测试代码与断言不变。迁移用例与三条对象存储用例这次都实跑，所以本机与 CI 一样是 50 条全跑、
-0 跳过。
+对象存储由编排同一份实现在进程内起，不需要另起进程；导出文件经过 boto3 路径式寻址写进对象
+存储，再从同一个后端读回来核对。迁移用例与三条对象存储用例这次都实跑，所以本机与 CI 一样是
+50 条全跑、0 跳过。
 
 ## 4. 阶段三：耗时预算
 

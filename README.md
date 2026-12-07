@@ -9,8 +9,8 @@
 | 层 | 本仓库提供 | 说明 |
 | --- | --- | --- |
 | 被测应用 | `app/` 下的 FastAPI 服务 | 覆盖链路所需的最小业务实现，非完整产品 |
-| 数据层 | PostgreSQL 16（pgvector 镜像）、Redis 7、MinIO 对象存储 | 由 `docker-compose.yml` 编排；MinIO 取自 `quay.io/minio/minio`，桶在迁移阶段创建 |
-| 外部系统 | 四个桩服务：虚构来源站点、模型网关、CRM（10 家虚构会员企业）、站内通知 | 未来对接真实系统时替换对应 `*_BASE_URL`；对象存储已是真 MinIO，换 `S3_*` 即指向生产 |
+| 数据层 | PostgreSQL 16（pgvector 镜像）、Redis 7、S3 兼容对象存储 | 由 `docker-compose.yml` 编排；对象存储镜像不可公开分发，栈内用仓内实现，桶在迁移阶段创建 |
+| 外部系统 | 五个桩服务：虚构来源站点、模型网关、CRM（10 家虚构会员企业）、站内通知、S3 兼容对象存储 | 未来对接真实系统时替换对应 `*_BASE_URL` 与 `S3_*` |
 | 测试 | `tests/` 50 个用例，含 3 个浏览器页面用例 | 页面用例由 Playwright 驱动 Chromium |
 | CI | `.github/workflows/e2e.yml` | 起栈、跑迁移、跑套件、校验耗时预算、留档 |
 
@@ -24,8 +24,7 @@ app/                  被测应用
   security/           robots 解析、出站地址校验
   services/           抓取、管道、工作流、存储、桩客户端
   templates/          员工版与对外版简报模板（Markdown / HTML）
-stubs/                虚构来源站点、模型网关、CRM、站内通知
-  s3_store.py         无编排器时的进程内对象存储兜底（编排用真 MinIO）
+stubs/                虚构来源站点、模型网关、CRM、站内通知、S3 兼容对象存储
   data/members.json   10 家虚构会员企业名册
 alembic/              迁移脚本（初始 schema 与 ORM 元数据一致）
 tests/                端到端与策略单元测试
@@ -75,7 +74,7 @@ python -m playwright install chromium
 docker compose build
 
 # 2) 起依赖（数据库、缓存、对象存储、四个桩、被测应用）；--wait 让“每个容器都健康”成为硬断言
-docker compose up -d --wait --wait-timeout 240 db redis minio site-stub model-gateway-stub crm-stub notifier-stub app
+docker compose up -d --wait --wait-timeout 240 db redis s3-store-stub site-stub model-gateway-stub crm-stub notifier-stub app
 
 # 3) 建一个专用库交给迁移，库里已有的版本表不会互相干扰
 docker compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
@@ -151,14 +150,15 @@ docker compose run --rm e2e-tests python -m pytest tests/test_anomaly_chains.py 
 | 模型网关 | 8082 | `/v1/summarise` | 确定性摘要与标签，`/v1/calls` 可查调用记录 |
 | CRM | 8083 | `/api/v1/members`、`/api/v1/account-managers` | 10 家虚构会员企业与两名会员经理 |
 | 站内通知 | 8084 | `POST /api/v1/notifications` | 按 `idempotency_key` 去重，可回查投递结果 |
-| MinIO | 9000 / 控制台 9001 | S3 路径式 API | 导出文件真正落盘；桶由迁移阶段用 boto3 幂等创建，应用侧与生产同一段代码 |
+| S3 兼容对象存储 | 9000 | `PUT/HEAD/GET /{bucket}/{key}` | 导出文件真正落盘；桶由迁移阶段用 boto3 幂等创建，应用侧与生产同一段代码 |
 
-对象存储是本机真 MinIO：镜像固定为 `quay.io/minio/minio`，根账号直接取 `S3_ACCESS_KEY` /
-`S3_SECRET_KEY`，两个键为空时 compose 拒绝起栈。桶由迁移阶段用 boto3 幂等创建，应用侧仍是
-boto3 路径式寻址，和对接生产 S3 是同一段代码；签名校验、拒绝匿名写入都由 MinIO 自己完成，
-不是本仓模拟出来的行为。
-仓里仍保留 `stubs/s3_store.py`，但只在没有容器运行时的本机自测路径上兜底（见第 5 节），
-编排与 CI 都不走它。生产换成任意 S3 兼容服务即可，应用只认 `STORAGE_BACKEND` 与 `S3_*`。
+需求写的是本地 MinIO，但 MinIO 官方制品已经不能匿名取得：Docker Hub 上不再提供该项目镜像，
+quay.io 对匿名拉取直接返回 401（本仓 CI 第 45 次运行的报错原文是
+`failed to resolve reference "quay.io/minio/minio:latest" ... 401 Unauthorized`），官方二进制站
+dl.min.io 返回 410。为了让编排在任何一台能起容器的机器上都能复现，栈内用仓内 S3 兼容服务承担
+同一个角色：桶由迁移阶段用 boto3 幂等创建，应用侧走 boto3 路径式寻址，与对接生产 S3 是同一段
+代码；服务按 SigV4 重算签名，无签名、密钥不符一律 403。
+换成 MinIO 或任意 S3 兼容服务只需替换该服务镜像与 `S3_*` 四个变量，测试代码与断言不变。
 
 所有数据均为虚构，不含真实个人信息或企业信息。
 
