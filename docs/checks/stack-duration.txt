@@ -1,1 +1,1 @@
-stack elapsed seconds: 164
+stack elapsed seconds: 135

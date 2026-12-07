@@ -41,9 +41,9 @@ daily_reminder, fetch_attempt, intel_item, item_review, source_site
 
 ```
 python scripts/e2e_stages.py suite
-50 passed in 148.86s (0:02:28)
+50 passed in 99.80s (0:01:39)
 SUITE_EXIT=0
-{"stage": "suite", "elapsed_seconds": 154.1, "exit_code": 0}
+{"stage": "suite", "elapsed_seconds": 106.0, "exit_code": 0}
 ```
 
 本机这一次给了两条连接串：`E2E_DATABASE_URL` 指向主库，`E2E_MIGRATION_URL` 指向第二个
@@ -56,11 +56,11 @@ PostgreSQL 16 库（迁移用例要它），并设 `E2E_STORAGE_BACKEND=s3`。�
 
 ```
 python scripts/e2e_stages.py budget --limit 900
-suite elapsed seconds: 154.1 (budget 900) -> ok
+suite elapsed seconds: 106.0 (budget 900) -> ok
 BUDGET_EXIT=0
 ```
 
-三个阶段的墙钟总耗时约 158 秒，其中整套测试 154.1 秒，离 900 秒的上限仍有充足余量。
+三个阶段的墙钟总耗时约 110 秒，其中整套测试 106.0 秒，离 900 秒的上限仍有充足余量。
 
 编排卡口在本机也验过三种情形（给一个临时目录当证据目录）：
 
@@ -87,7 +87,7 @@ no stack duration record found                          MISSING_EXIT=2
 | tests/test_smoke_app.py | 10 | 健康检查、元信息、时钟注入、请求身份令牌、弱令牌启动即拒（空/过短/已知默认三类） |
 | tests/test_schema_migration.py | 2 | 迁移建表与审计列齐备 |
 
-合计 50 个用例（本机 50 通过 0 跳过，共 148.86 秒，阶段记录 154.1 秒）。
+合计 50 个用例（本机 50 通过 0 跳过，共 99.80 秒，阶段记录 106.0 秒）。
 令牌相关三条用例守的是"公开默认口令"这条：套件自己铸造每次运行的值，仓库里没有可用值，
 应用对空值、短于 16 字符、以及 `suite-scoped-token`/`changeme` 这类已知默认值启动即退出。
 
@@ -99,7 +99,7 @@ no stack duration record found                          MISSING_EXIT=2
 
 `docs/checks/` 内附六张页面截图：来源创建结果页、来源列表、核对队列、核对提交结果页、
 简报待审批列表、简报审批结果页；另有 `report.html`、`junit.xml`、`stages.jsonl` 与
-`stack-duration.txt`。**这批副本取自第 43 次 CI 运行**（HEAD `484e8f7`，见第 7 节），即编排内实跑
+`stack-duration.txt`。**这批副本取自第 47 次 CI 运行**（HEAD `5e03d67`，见第 7 节），即编排内实跑
 那一遍；本机那一遍的 50/0 读数在第 3、5 节，两者不混用。
 
 ## 7. CI 侧执行
@@ -109,34 +109,36 @@ no stack duration record found                          MISSING_EXIT=2
 `budget --limit 900` 判套件（与第 3 节同源），`stack-budget --limit 900` 判整条编排的墙钟，
 任一道超出即失败，所以起栈慢不会藏进套件跑得快里。
 
-第 5 至 43 次运行中，除第 28、29 次（浏览器把单段主机名的 http 导航升级成 TLS，
-修法见第 8 节）外均通过。第 43 次运行（`https://github.com/liaoyuqing/clawhunt-2260-intel-brief-e2e/actions/runs/47748805006`，HEAD `484e8f7`，50 个用例）记录：
+第 5 至 47 次运行中，除第 28、29 次（浏览器把单段主机名的 http 导航升级成 TLS，
+修法见第 8 节）与第 45、46 次（对象存储镜像已不可匿名拉取、应用库漏迁移，见第 9 节）外均通过。
+第 47 次运行（`https://github.com/liaoyuqing/clawhunt-2260-intel-brief-e2e/actions/runs/47784827639`，HEAD `5e03d67`，50 个用例）记录：
 
 ```
 STEP 3  mint the run-scoped secrets               success    0s
-STEP 6  build the images                          success  122s
-STEP 7  start the dependencies                    success   26s
+STEP 6  build the images                          success   96s
+STEP 7  start the dependencies                    success   23s
 STEP 8  create the dedicated schema database      success    1s
-STEP 9  apply the migration                       success    2s
-STEP 10 run the end to end suite                  success   11s
-STEP 11 enforce the budget on the suite           success    2s
-STEP 12 record the wall clock total               success    0s
-STEP 13 enforce the budget on the orchestration   success    1s
-STEP 14 upload the run report                     success    2s
-STEP 16 stop the stack                            success    2s
-50 passed in 6.21s
-suite elapsed seconds: 8.24 (budget 900) -> ok
-stack elapsed seconds: 164 (budget 900) -> ok
-{"stage": "schema", "elapsed_seconds": 0.78, "exit_code": 0}
-{"stage": "suite", "elapsed_seconds": 8.24, "exit_code": 0}
+STEP 9  apply the migration                       success    3s
+STEP 10 apply the application migration           success    1s
+STEP 11 run the end to end suite                  success    9s
+STEP 12 enforce the budget on the suite           success    2s
+STEP 13 record the wall clock total               success    0s
+STEP 14 enforce the budget on the orchestration   success    1s
+STEP 15 upload the run report                     success    1s
+STEP 17 stop the stack                            success    1s
+50 passed in 6.03s
+suite elapsed seconds: 7.85 (budget 900) -> ok
+stack elapsed seconds: 135 (budget 900) -> ok
+{"stage": "schema", "elapsed_seconds": 1.05, "exit_code": 0}
+{"stage": "suite", "elapsed_seconds": 7.85, "exit_code": 0}
 ```
 
-作业 175 秒、整次运行 180 秒，都远低于 15 分钟；套件卡口 8.24 秒、编排卡口 164 秒，两道都过。
-编排卡口的判据是墙钟 164 秒对 900 秒，镜像构建 122 秒也被它兜住，不是被剔除。
-起栈一步带 `--wait`，日志里九个容器（含被测应用）逐个报到 Healthy，没有 traceback、
+作业 143 秒、整次运行 146 秒，都远低于 15 分钟；套件卡口 7.85 秒、编排卡口 135 秒，两道都过。
+编排卡口的判据是墙钟 135 秒对 900 秒，镜像构建 96 秒也被它兜住，不是被剔除。
+起栈一步带 `--wait`，日志里九个容器（含被测应用）全部报到 Healthy，没有 traceback、
 没有容器重启——套件能过不是因为它在进程内自起应用而绕开了编排。
 
-CI 侧 JUnit 里 50 条用例合计 6.086 秒，三个页面用例分别 0.920 / 0.578 / 0.400 秒，
+CI 侧 JUnit 里 50 条用例合计 5.934 秒，三个页面用例分别 1.107 / 0.329 / 0.352 秒，
 与上表的套件阶段一致。
 
 页面用例在这一版里访问的是编排里的应用容器本身（地址是带点的别名 `app.intelbrief`），
@@ -155,3 +157,22 @@ CI 侧 JUnit 里 50 条用例合计 6.086 秒，三个页面用例分别 0.920 /
 修法不是放宽用例，而是让浏览器换一个名字进同一个容器：`app` 服务在编排网络里多挂一个
 别名 `app.intelbrief`，`e2e-tests` 的 `APP_UNDER_TEST_URL` 用这个带点的名字，
 其余客户端照旧用短服务名。这样页面用例仍然驱动的是编排里那个应用容器，不是进程内实例。
+
+## 9. 第 45、46 次运行为什么失败，怎么修的
+
+两次都是编排层面的问题，套件本身没坏，但两次都让整条运行变红，记录在这里而不是藏在历史里。
+
+第 45 次（HEAD `cb95886`）：起栈一步 0 秒失败，日志原文是
+`failed to resolve reference "quay.io/minio/minio:latest": ... 401 Unauthorized`。
+MinIO 官方镜像已经不能匿名取得（quay 对匿名拉取返回 401，官方二进制站 dl.min.io 返回 410），
+所以这一版把对象存储换回仓内的 S3 兼容实现，应用侧仍是 boto3 路径式寻址、服务端按 SigV4
+重算签名；替换理由与换回 MinIO 的方法写在 README 第 6 节。
+
+第 46 次（HEAD `c6cb4b6`）：50 条里 47 条通过，三个页面用例在 setup 阶段报
+`relation "app_user" does not exist`。原因是这一版把建表收归迁移之后，工作流只迁移了套件用的
+专用库，漏了被测应用自己的库——应用启动不再建表，于是它查不到任何表。修法是加一步
+`docker compose run --rm --no-deps app alembic upgrade head`，让应用库和套件库到同一版次；
+第 47 次运行里这一步 1 秒通过，三个页面用例随之恢复。
+
+这两次失败也说明卡口不是摆设：起栈失败、页面用例失败都会让整条运行变红，不会因为套件其余
+用例通过而被放过。
